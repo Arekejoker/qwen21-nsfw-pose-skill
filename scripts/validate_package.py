@@ -29,6 +29,7 @@ json_dirs = (
     ROOT / "prompts",
     ROOT / "downloads" / "samples",
     ROOT / "pose_library" / "local_user_poses",
+    ROOT / "pose_library" / "gallery_poses",
 )
 json_files = sorted(path for directory in json_dirs for path in directory.rglob("*.json"))
 for path in json_files:
@@ -47,6 +48,33 @@ for path in pose_jsons:
 for path in pose_previews:
     check(path.with_suffix(".json").is_file(), f"missing pose JSON for {path.name}")
     check(path.stat().st_size > 0, f"empty pose preview file: {path.name}")
+
+gallery_catalog = ROOT / "pose_library" / "gallery_poses" / "catalog.json"
+gallery: list = []
+check(gallery_catalog.is_file(), "missing pose_library/gallery_poses/catalog.json")
+check(
+    (ROOT / "pose_library" / "gallery_poses" / "README.md").is_file(),
+    "missing pose_library/gallery_poses/README.md",
+)
+if gallery_catalog.is_file():
+    try:
+        gallery = json.loads(gallery_catalog.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        errors.append(f"Invalid pose atlas catalog: {exc}")
+        gallery = []
+    if isinstance(gallery, dict) and isinstance(gallery.get("items"), list):
+        gallery = gallery["items"]
+    check(isinstance(gallery, list) and len(gallery) == 1439,
+          f"pose atlas catalog should have 1439 entries, found "
+          f"{len(gallery) if isinstance(gallery, list) else 'n/a'}")
+    if isinstance(gallery, list) and gallery:
+        required = {"id", "体系", "姿势编号", "分类", "姿势名称", "角度", "原图"}
+        check(all(required <= set(item) for item in gallery),
+              "pose atlas entries are missing required fields")
+        ids = [item.get("id") for item in gallery]
+        check(len(ids) == len(set(ids)), "duplicate pose atlas ids")
+        groups = {str(item.get("id", "")).rsplit("_", 1)[0] for item in gallery}
+        check(len(groups) == 288, f"pose atlas should have 288 pose groups, found {len(groups)}")
 
 readmes = [ROOT / "README.md", ROOT / "README.en.md"]
 image_paths: list[str] = []
@@ -80,5 +108,6 @@ if errors:
 
 print(
     f"OK: {len(python_files)} Python files, {len(json_files)} JSON files, "
-    f"{len(pose_jsons)} pose JSON/preview pairs, {len(image_paths)} README images"
+    f"{len(pose_jsons)} pose JSON/preview pairs, {len(gallery)} atlas entries, "
+    f"{len(image_paths)} README images"
 )

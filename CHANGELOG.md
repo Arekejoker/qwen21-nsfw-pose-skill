@@ -8,6 +8,15 @@ documented, reproducible states of the scripts + docs rather than an API contrac
 
 ### Added
 
+- **Online pose reference atlas** — `pose_library/gallery_poses/catalog.json` syncs the
+  288 pose groups / 1,439 white-model renders (up to 5 camera angles, plus matching depth maps)
+  from [POSE & CHARACTER Atlas](https://ai-pose-gallery.anhao.app/). `scripts/gallery_poses.py`
+  searches it offline and downloads renders on demand (`stats` / `list` / `fetch` / `sync`);
+  images stay out of git, keeping the package small.
+- **`run_pose_transfer.py --gallery-pose <id>`** — resolve a pose id from the atlas,
+  download the render if needed, and use it as the route ③ pose reference in one command.
+- Docs: README / README.en / SKILL / setup now cover the atlas, the two-library split
+  (image references vs VNCCS bone JSON), counts and licensing (pose images © ギア, index by Anhao).
 - `VNCCS_LORA` environment variable: choose the VNCCS PoseStudio LoRA file for routes ③ and ④
   (`run_pose_transfer.py`, `run_vnccs_ui.py`) and for the `doctor.py` LoRA check. The default is
   still `VNCCS_QI2_PoseStudioV1.1.safetensors`. Route ③'s `--lora` flag still takes precedence.

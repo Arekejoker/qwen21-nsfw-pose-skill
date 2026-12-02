@@ -1,18 +1,21 @@
 ---
 name: qwen21-nsfw-pose
-description: Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, or exact pose control via VNCCS PoseStudio 3D pose library. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).
+description: Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, or searching the 1,439-render online pose reference atlas. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).
 license: Apache-2.0
 ---
 
 # Qwen-Image 2.1 NSFW / Pose Pipeline
 
 Local photorealistic NSFW + pose control: ComfyUI + Qwen-Image 2.1 (int8 convrot)
-+ NSFW LoRAs + a 136-pose VNCCS 3D pose library.
++ NSFW LoRAs + a 136-pose VNCCS 3D bone library + a 1,439-render online pose
+reference atlas (288 multi-angle groups).
 
 **Path convention:** everything in this skill is relative to the skill root
 (this directory). Scripts in `scripts/`, workflow graphs in `workflows/`,
 author prompts in `prompts/`, reference images in `references/`,
 author sample data (originals + metadata) in `downloads/samples/`.
+The online atlas catalog lives in `pose_library/gallery_poses/`; renders are
+downloaded there on demand and are not committed.
 ComfyUI-side locations (models, LoRAs, pose library) are configurable via env
 vars — see `install/setup.md` and §2. The default host for ComfyUI is
 `http://127.0.0.1:8188` (override with `COMFYUI_URL`).
@@ -53,7 +56,11 @@ python3 scripts/qwen_pose_test.py \
 | Change pose of an existing character image (keep face/clothes) | ② Edit | `scripts/qwen_pose_test.py --mode edit` |
 | Change pose from a 3D mannequin render (script, no browser) | ③ Pose transfer | `scripts/run_pose_transfer.py` |
 | Exact pose from the 3D pose library (136 poses) | ④ VNCCS PoseStudio | `scripts/run_vnccs_ui.py` (browser automation) |
-| Do NOT use: a plain photo or illustration as pose reference — the model composites it as a second person, or redraws the reference person entirely (tested twice); use a textureless 3D mannequin render with route ③/④ instead | | |
+| Do NOT use: a plain photo or illustration **of a person** as pose reference — the model composites it as a second person, or redraws the reference person entirely (tested twice); use a textureless 3D mannequin render with route ③/④ instead | | |
+
+Pose lookup (not a generation route): `scripts/gallery_poses.py list/fetch` searches the
+online atlas — 288 groups / 1,439 white-model renders, up to 5 angles each, plus depth maps.
+Route ④ still owns the 136 VNCCS bone poses; the atlas is image references.
 
 Outputs land under `./outputs/` (the scripts create directories as needed).
 
@@ -64,12 +71,13 @@ Outputs land under `./outputs/` (the scripts create directories as needed).
 | Path | Content |
 | --- | --- |
 | `SKILL.md` | this file |
-| `scripts/` | `doctor.py` (read-only environment self-check: ComfyUI, models, LoRAs, VNCCS, pose library, browser stack — every check degrades to WARN/SKIP with a fix hint), `qwen_pose_test.py` (routes ①②), `run_pose_transfer.py` (route ③: pose transfer from a 3D mannequin render, no browser), `run_vnccs_ui.py` (route ④), `make_custom_pose.py` (new pose from a library pose by bone rotation), `run_phase5.py` + `build_phase5_sheet.py` (case re-run & comparison sheet), `media_lock.py` (shared media lock, bundled), `browser_fallback.py` (standalone CDP fallback when the OpenClaw adapter is absent), `validate_package.py` (offline package integrity check) |
+| `scripts/` | `doctor.py` (read-only environment self-check: ComfyUI, models, LoRAs, VNCCS, pose library, browser stack — every check degrades to WARN/SKIP with a fix hint), `qwen_pose_test.py` (routes ①②), `run_pose_transfer.py` (route ③: pose transfer from a 3D mannequin render, no browser), `run_vnccs_ui.py` (route ④), `make_custom_pose.py` (new pose from a library pose by bone rotation), `gallery_poses.py` (search/sync the online pose atlas, fetch renders on demand), `run_phase5.py` + `build_phase5_sheet.py` (case re-run & comparison sheet), `media_lock.py` (shared media lock, bundled), `browser_fallback.py` (standalone CDP fallback when the OpenClaw adapter is absent), `validate_package.py` (offline package integrity check) |
 | `workflows/` | `qwen21_t2i.json`, `qwen21_edit.json` (official Qwen-Image 2.1 graphs), `VNCCS_PoseStudio_QI2.1.json` |
 | `prompts/` | the 3 author prompts + `.params.json` (the exact local-test settings) |
 | `references/` | `pose_examples/` (L0/L1/L2 seaside examples), `src_standing.png` (default character for route ④) |
 | `downloads/samples/` | author originals `*_author.jpg` (shower/massage/selfie) + `phase5_meta.json` (prompt, params, seed, complete graph JSONs) + the 3 raw ComfyUI graph files — used by `scripts/run_phase5.py` & `build_phase5_sheet.py` |
 | `pose_library/local_user_poses/Uncategorized/` | 55 curated extra pose JSONs + previews — copy into ComfyUI's `PoseLibrary/local_user_poses/Uncategorized/` after installing the node |
+| `pose_library/gallery_poses/` | `catalog.json`: 1,439 entries / 288 multi-angle groups from the online atlas; fetched white-model renders and depth maps land here (git-ignored, not shipped) |
 | `install/setup.md` | full install guide (models, LoRAs, node, pose repos, commands) |
 
 ### 2.2 ComfyUI-side dependencies (see `install/setup.md` for exact commands)
@@ -253,8 +261,40 @@ Rules:
    boldness, overhead ≈ +1. "Low angle + L1" ≈ "eye level + L2" — this is why
    the author's shower/massage shots read as bold despite simple poses.
 3. One pose per prompt, limb by limb; two competing pose descriptions get blended.
-4. When the user names a pose they saw somewhere, search the library first:
-   `python3 scripts/run_vnccs_ui.py --list-poses` (136 entries with file paths).
+4. When the user names a pose they saw somewhere, search **both** libraries:
+   `python3 scripts/gallery_poses.py list --query "<word>"` (1,439 image
+   references with up to 5 angles, name/category search) and
+   `python3 scripts/run_vnccs_ui.py --list-poses` (136 bone poses with file
+   paths). Use the atlas to *find/compare* a pose; use a VNCCS pose when you
+   need exact 3D control.
+
+### 4.3 Online pose atlas — find and fetch a reference
+
+`pose_library/gallery_poses/catalog.json` mirrors
+[POSE & CHARACTER Atlas](https://ai-pose-gallery.anhao.app/): 288 pose groups,
+1,439 white-model renders (front / diagonal / side / high / low), each with a
+matching depth map.
+
+```bash
+python3 scripts/gallery_poses.py stats
+python3 scripts/gallery_poses.py list --query 跪 --angle 正面 --limit 10
+python3 scripts/gallery_poses.py fetch --group full_sexy_P001 --depth
+python3 scripts/run_pose_transfer.py --char /absolute/character.png \
+  --gallery-pose full_sexy_P001_front --out outputs/pose_transfer.png
+```
+
+- `--angle` takes 正面/斜侧/侧面/俯视/仰视 or front/diag/side/high/low.
+- `fetch` caches under `pose_library/gallery_poses/images|depth/`; nothing is
+  committed. `sync` refreshes the catalog from upstream.
+- The references are **nude base bodies**. Route ③ follows the pose but the
+  model tends to strip the character; `--gallery-pose` therefore defaults to a
+  prompt that says "keep the exact outfit… do not remove any clothing"
+  (tested 2026-12-02: T-shirt + jeans kept). Name the garments explicitly in
+  `--prompt` if the generic wording still drops them. Use a VNCCS doll capture
+  when clothing preservation is non-negotiable.
+- Depth maps are for ControlNet-Depth-style graphs; the bundled Qwen workflow
+  has no ControlNet, so they are an export for other pipelines, not a route ③
+  input.
 
 ## 5. Route ② — Edit (pose change with identity preservation)
 
@@ -276,14 +316,24 @@ python3 scripts/run_pose_transfer.py \
   --char /absolute/character.png \
   --pose-ref /absolute/doll_render.png \
   --out outputs/pose_transfer.png [--seed N] [--steps 25]
+
+# or pull the pose straight from the online atlas (downloads on first use)
+python3 scripts/run_pose_transfer.py \
+  --char /absolute/character.png \
+  --gallery-pose full_sexy_P001_front \
+  --out outputs/pose_transfer.png
 ```
 
 The pose source must be a textureless **3D mannequin render** — e.g. the
 `doll_*.png` captures that route ④ saves under the ComfyUI output dir, or any
-3D poser render of the target pose. Photos and illustrations as pose references
-do NOT work: the model composites the reference person as a second person, or
+3D poser render of the target pose. Photos and illustrations **of a person** do
+NOT work: the model composites the reference person as a second person, or
 redraws the reference person entirely (retested 2026-10-16 — all variants
-failed).
+failed). Atlas white-model line art is the exception: it is featureless, so the
+pose lands, but the body is nude and pulls the character nude too. `--gallery-pose`
+therefore defaults to a prompt that keeps the exact outfit (verified 2026-12-02:
+T-shirt + jeans kept; name the garments explicitly for stubborn cases). When
+clothing preservation is non-negotiable, use a VNCCS doll capture.
 
 Verified recipe (2026-10-16) — the script sets it up automatically:
 
