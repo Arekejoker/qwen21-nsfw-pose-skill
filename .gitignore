@@ -2,3 +2,9 @@ outputs/
 __pycache__/
 *.pyc
 .DS_Store
+
+# pose atlas: catalog is committed, downloaded references are not
+pose_library/gallery_poses/images/
+pose_library/gallery_poses/depth/
+pose_library/gallery_poses/manifest.json
+pose_library/gallery_poses/*.part

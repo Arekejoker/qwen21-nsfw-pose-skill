@@ -153,6 +153,20 @@ curl --fail --silent --show-error "$COMFYUI_URL/vnccs/pose_library/list" \
 > `PoseLibrary/local_user_poses/<分类>/` 即可（编辑器保存的自动写入
 > `local_user_poses/poses/<分类>/`，两种布局都会被列出）。
 
+### 4.1 可选：在线姿势参考图库（288 组 / 1,439 张）
+
+`pose_library/gallery_poses/catalog.json` 已带完整目录，装好包即可检索，不需要额外安装：
+
+```bash
+python3 scripts/gallery_poses.py stats                          # 看各体系 / 视角数量
+python3 scripts/gallery_poses.py list --query 跪 --angle 正面      # 检索姿势
+python3 scripts/gallery_poses.py fetch --group full_sexy_P001 --depth
+```
+
+下载的图片缓存在 `pose_library/gallery_poses/images|depth/`（git 忽略，不随仓库分发）；
+拿到图后可以直接给路线③用 `--gallery-pose <id>`，或当普通参考图使用。用法与授权见
+`pose_library/gallery_poses/README.md`。
+
 ## 5. 运行脚本
 
 ```bash
