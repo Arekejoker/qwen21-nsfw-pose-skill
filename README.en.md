@@ -66,8 +66,9 @@ python3 scripts/run_pose_transfer.py --char references/src_standing.png \
 
 Beyond poses, the package syncs the catalogs of [PoseWear](https://posewear.pages.dev/) (MIT): portraits,
 outfits, animation outfits, historical dress, expressions, hairstyles, scenes, lighting, props and
-furniture — plus pose / depth — **5,703 entries / 8,820 image references**. Catalogs ship with the
-repo; images download on demand:
+furniture — plus pose / depth — **5,703 entries / 8,820 image references**. PoseWear's pose/depth
+set is the same one as the atlas above (identical originals, SHA-256 verified); the 10 other
+collections are what is new here. Catalogs ship with the repo; images download on demand:
 
 | Collection | Entries | Use |
 | --- | ---: | --- |
