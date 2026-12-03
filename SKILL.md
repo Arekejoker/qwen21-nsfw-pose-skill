@@ -1,6 +1,6 @@
 ---
 name: qwen21-nsfw-pose
-description: Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, or searching the 1,439-render online pose reference atlas. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).
+description: Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, searching the 1,439-render online pose reference atlas, or picking portraits/outfits/scenes from the 12-collection character reference library. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference, 服装参考, 场景参考, 人像参考, character reference. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).
 license: Apache-2.0
 ---
 
@@ -8,14 +8,17 @@ license: Apache-2.0
 
 Local photorealistic NSFW + pose control: ComfyUI + Qwen-Image 2.1 (int8 convrot)
 + NSFW LoRAs + a 136-pose VNCCS 3D bone library + a 1,439-render online pose
-reference atlas (288 multi-angle groups).
+reference atlas (288 multi-angle groups) + a 12-collection character reference
+catalog (5,703 entries: portraits, outfits, scenes, lighting, props, furniture).
 
 **Path convention:** everything in this skill is relative to the skill root
 (this directory). Scripts in `scripts/`, workflow graphs in `workflows/`,
 author prompts in `prompts/`, reference images in `references/`,
 author sample data (originals + metadata) in `downloads/samples/`.
 The online atlas catalog lives in `pose_library/gallery_poses/`; renders are
-downloaded there on demand and are not committed.
+downloaded there on demand and are not committed. The 12-collection catalogs
+live in `reference_library/catalog/`, with downloads under
+`reference_library/cache/` (git-ignored).
 ComfyUI-side locations (models, LoRAs, pose library) are configurable via env
 vars — see `install/setup.md` and §2. The default host for ComfyUI is
 `http://127.0.0.1:8188` (override with `COMFYUI_URL`).
@@ -71,13 +74,14 @@ Outputs land under `./outputs/` (the scripts create directories as needed).
 | Path | Content |
 | --- | --- |
 | `SKILL.md` | this file |
-| `scripts/` | `doctor.py` (read-only environment self-check: ComfyUI, models, LoRAs, VNCCS, pose library, browser stack — every check degrades to WARN/SKIP with a fix hint), `qwen_pose_test.py` (routes ①②), `run_pose_transfer.py` (route ③: pose transfer from a 3D mannequin render, no browser), `run_vnccs_ui.py` (route ④), `make_custom_pose.py` (new pose from a library pose by bone rotation), `gallery_poses.py` (search/sync the online pose atlas, fetch renders on demand), `run_phase5.py` + `build_phase5_sheet.py` (case re-run & comparison sheet), `media_lock.py` (shared media lock, bundled), `browser_fallback.py` (standalone CDP fallback when the OpenClaw adapter is absent), `validate_package.py` (offline package integrity check) |
+| `scripts/` | `doctor.py` (read-only environment self-check: ComfyUI, models, LoRAs, VNCCS, pose library, browser stack — every check degrades to WARN/SKIP with a fix hint), `qwen_pose_test.py` (routes ①②), `run_pose_transfer.py` (route ③: pose transfer from a 3D mannequin render, no browser), `run_vnccs_ui.py` (route ④), `make_custom_pose.py` (new pose from a library pose by bone rotation), `gallery_poses.py` (search/sync the online pose atlas, fetch renders on demand), `reference_library.py` (the 12-collection character reference catalog), `run_phase5.py` + `build_phase5_sheet.py` (case re-run & comparison sheet), `media_lock.py` (shared media lock, bundled), `browser_fallback.py` (standalone CDP fallback when the OpenClaw adapter is absent), `validate_package.py` (offline package integrity check) |
 | `workflows/` | `qwen21_t2i.json`, `qwen21_edit.json` (official Qwen-Image 2.1 graphs), `VNCCS_PoseStudio_QI2.1.json` |
 | `prompts/` | the 3 author prompts + `.params.json` (the exact local-test settings) |
 | `references/` | `pose_examples/` (L0/L1/L2 seaside examples), `src_standing.png` (default character for route ④) |
 | `downloads/samples/` | author originals `*_author.jpg` (shower/massage/selfie) + `phase5_meta.json` (prompt, params, seed, complete graph JSONs) + the 3 raw ComfyUI graph files — used by `scripts/run_phase5.py` & `build_phase5_sheet.py` |
 | `pose_library/local_user_poses/Uncategorized/` | 55 curated extra pose JSONs + previews — copy into ComfyUI's `PoseLibrary/local_user_poses/Uncategorized/` after installing the node |
 | `pose_library/gallery_poses/` | `catalog.json`: 1,439 entries / 288 multi-angle groups from the online atlas; fetched white-model renders and depth maps land here (git-ignored, not shipped) |
+| `reference_library/` | 10 PoseWear catalogs (costume, anime, portrait, dynasty, expression, hair, scene, light, prop, furniture) + `cache/` for on-demand downloads; pose/depth reuse the gallery above |
 | `install/setup.md` | full install guide (models, LoRAs, node, pose repos, commands) |
 
 ### 2.2 ComfyUI-side dependencies (see `install/setup.md` for exact commands)
@@ -295,6 +299,38 @@ python3 scripts/run_pose_transfer.py --char /absolute/character.png \
 - Depth maps are for ControlNet-Depth-style graphs; the bundled Qwen workflow
   has no ControlNet, so they are an export for other pipelines, not a route ③
   input.
+
+### 4.4 Character reference library — portraits, outfits, scenes
+
+`reference_library/` mirrors the 10 PoseWear collections and exposes pose/depth
+through the same CLI: **5,703 entries / 8,820 image references**.
+
+| Collection | Entries | Use |
+| --- | ---: | --- |
+| `portrait` | 1,499 | face / hair reference |
+| `costume` / `anime` / `dynasty` | 1,407 / 1,760 / 57 | wardrobe, character design |
+| `expression` / `hair` | 95 / 122 | emotion, colour variants |
+| `scene` / `light` | 64 / 50 | background, lighting |
+| `prop` / `furniture` | 32 / 41 | held objects, set dressing |
+
+```bash
+python3 scripts/reference_library.py collections
+python3 scripts/reference_library.py list --collection costume --query 连衣裙
+python3 scripts/reference_library.py fetch --collection costume --id SPR-0001
+python3 scripts/reference_library.py fetch --collection scene --id E001 --variant thumb
+```
+
+- `--variant original` (default) is the generation-grade image (~0.1–2 MB);
+  `--variant thumb` is a 3–12 KB preview for browsing.
+- Build a character recipe by fetching one item per slot, then describe the
+  slots explicitly in the prompt ("face from image 1, outfit from image 2").
+  The bundled routes take one character image (route ③ takes two); use the
+  extra references with a model/workflow that accepts multiple images.
+- Cache: `reference_library/cache/<collection>/`; pose/depth reuse
+  `pose_library/gallery_poses/`. Nothing is committed.
+- Licensing differs per collection — poses/outfits © ギア (non-commercial),
+  portraits CC0, hair CharaDB, expressions WaveSpeed / ICT, scenes etc. CC0.
+  See `reference_library/README.md`.
 
 ## 5. Route ② — Edit (pose change with identity preservation)
 

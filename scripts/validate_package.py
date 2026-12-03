@@ -30,6 +30,7 @@ json_dirs = (
     ROOT / "downloads" / "samples",
     ROOT / "pose_library" / "local_user_poses",
     ROOT / "pose_library" / "gallery_poses",
+    ROOT / "reference_library" / "catalog",
 )
 json_files = sorted(path for directory in json_dirs for path in directory.rglob("*.json"))
 for path in json_files:
@@ -76,6 +77,56 @@ if gallery_catalog.is_file():
         groups = {str(item.get("id", "")).rsplit("_", 1)[0] for item in gallery}
         check(len(groups) == 288, f"pose atlas should have 288 pose groups, found {len(groups)}")
 
+reference_dir = ROOT / "reference_library"
+check((reference_dir / "README.md").is_file(), "missing reference_library/README.md")
+reference_catalogs = {
+    "costume.json": 1407,
+    "anime.json": 1760,
+    "dynasties.json": 57,
+    "portrait.json": 1499,
+    "expression.json": 95,
+    "hair.json": 122,
+    "scene.json": 64,
+    "light.json": 50,
+    "prop.json": 32,
+    "furniture.json": 41,
+}
+single_image = {"costume.json", "anime.json", "portrait.json"}
+reference_total = 0
+for filename, expected in reference_catalogs.items():
+    path = reference_dir / "catalog" / filename
+    check(path.is_file(), f"missing reference catalog: {filename}")
+    if not path.is_file():
+        continue
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        errors.append(f"Invalid reference catalog {filename}: {exc}")
+        continue
+    if not isinstance(data, list):
+        errors.append(f"reference catalog {filename} should be a list")
+        continue
+    reference_total += len(data)
+    check(len(data) == expected, f"{filename} should have {expected} items, found {len(data)}")
+    ids = [item.get("id") for item in data]
+    check(len(ids) == len(set(ids)), f"duplicate ids in {filename}")
+    for item in data:
+        check("id" in item and "zh" in item, f"{filename} item missing id/zh")
+        if filename in single_image:
+            check(bool(item.get("t")), f"{filename} item missing thumbnail: {item.get('id')}")
+        else:
+            angles = item.get("angles")
+            if not angles:
+                # hair is a mixed collection: H037+ are single-image items
+                check(filename == "hair.json" and bool(item.get("t")),
+                      f"{filename} item missing angles: {item.get('id')}")
+                continue
+            for angle in angles:
+                check(any(angle.get(key) for key in ("t", "i", "o")),
+                      f"{filename} angle missing image: {item.get('id')}")
+check(reference_total == sum(reference_catalogs.values()),
+      f"reference catalogs total {reference_total}, expected {sum(reference_catalogs.values())}")
+
 readmes = [ROOT / "README.md", ROOT / "README.en.md"]
 image_paths: list[str] = []
 for readme in readmes:
@@ -109,5 +160,5 @@ if errors:
 print(
     f"OK: {len(python_files)} Python files, {len(json_files)} JSON files, "
     f"{len(pose_jsons)} pose JSON/preview pairs, {len(gallery)} atlas entries, "
-    f"{len(image_paths)} README images"
+    f"{reference_total} reference items, {len(image_paths)} README images"
 )

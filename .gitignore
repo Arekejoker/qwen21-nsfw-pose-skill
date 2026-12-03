@@ -8,3 +8,6 @@ pose_library/gallery_poses/images/
 pose_library/gallery_poses/depth/
 pose_library/gallery_poses/manifest.json
 pose_library/gallery_poses/*.part
+
+# reference library: catalogs are committed, downloaded images are not
+reference_library/cache/

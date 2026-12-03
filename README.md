@@ -4,7 +4,7 @@
 
 [English](README.en.md) | 中文
 
-**Qwen-Image 2.1 本地 NSFW / 姿势出图完整配方** — 作者级提示词结构 + NSFW LoRA + 136 个 VNCCS 3D 骨骼姿势 + 1,439 张在线姿势参考图（288 组多角度）+ VNCCS 人偶精确姿势控制。
+**Qwen-Image 2.1 本地 NSFW / 姿势出图完整配方** — 作者级提示词结构 + NSFW LoRA + 136 个 VNCCS 3D 骨骼姿势 + 288 组 / 1,439 张在线姿势参考 + 12 库角色参考（5,703 条目录）+ VNCCS 人偶精确姿势控制。
 
 基于 ComfyUI + `qwen_image_2.1_int8_convrot` 底模（与 Civitai 作者同款底模），复刻并验证过 Civitai 作者样图（2026-10-12）。
 
@@ -67,6 +67,32 @@ python3 scripts/run_pose_transfer.py --char references/src_standing.png \
 - 白模参考图是**裸体素体**：直接走路线③时姿势能跟对、但衣服容易被带掉；`--gallery-pose` 的默认提示词已明确要求保留原有服装（实测 T 恤 + 牛仔裤保住），个别情况把衣物写进 `--prompt`；想要裸体效果就自己传 `--prompt`（实测 2026-12-02）。
 - 图片**不随仓库分发**（每张约 0.5 MB，全量约 740 MB），`fetch` 时才下载；版权归原作者，仅限个人学习与非商业参考。
 
+### 12 库角色参考（PoseWear 集成）
+
+姿势之外，本包还同步了 [PoseWear](https://posewear.pages.dev/) 的 12 个素材库目录（MIT），
+覆盖人像、服装、动画服装、历代服饰、表情、发型、场景、光影、道具、家具；加姿势 / 深度共
+**5,703 条目录 / 8,820 个图片引用**。目录随仓库分发，图片按需下载：
+
+| 库 | 条目 | 典型用途 |
+| --- | ---: | --- |
+| 人像 `portrait` | 1,499 | 脸型 / 发型参考 |
+| 服装 `costume` / 动画 `anime` / 历代 `dynasty` | 1,407 / 1,760 / 57 | 穿搭、角色造型 |
+| 表情 `expression` / 发型 `hair` | 95 / 122 | 情绪、发色变体 |
+| 场景 `scene` / 光影 `light` | 64 / 50 | 背景、布光 |
+| 道具 `prop` / 家具 `furniture` | 32 / 41 | 手持物、陈设 |
+| 姿势 `pose` / 深度 `depth` | 288 / 288 | 与上面的姿势图库同一套 |
+
+```bash
+python3 scripts/reference_library.py collections        # 12 个库
+python3 scripts/reference_library.py list --collection costume --query 连衣裙
+python3 scripts/reference_library.py fetch --collection costume --id SPR-0001
+python3 scripts/reference_library.py fetch --collection scene --id E001 --variant thumb
+```
+
+- 姿势 / 深度仍复用 `pose_library/gallery_poses/` 的缓存；其余 10 个库缓存在 `reference_library/cache/`（git 忽略）。
+- 默认下原图（生成用，约 0.1–2 MB/张）；`--variant thumb` 只下缩略图（约 3–12 KB/张）。
+- 授权按库区分：姿势 / 服装 © ギア（非商业），人像 CC0，发型 CharaDB，表情 WaveSpeed / ICT，场景等 CC0；详见 `reference_library/README.md`。
+
 ---
 
 ## 快速开始（作者案例跟跑）
@@ -128,7 +154,7 @@ python3 scripts/qwen_pose_test.py \
 
 路线③的人偶参考图可由路线④的运行自动保存（输出目录里的 `doll_*.png`），或任何 3D 姿态渲染图。
 不要用带人物形象的照片/插画当姿势参考——模型会把参考人物拼进画面，或直接重画参考人物；请使用无身份特征的 3D 人偶渲染图（路线③/④）。
-找姿势参考图（288 组 / 1,439 张白模 + 深度图）用 `scripts/gallery_poses.py`；它们是素体线稿，走路线③时注意保留服装，见上节「在线姿势参考图库」。
+找姿势参考图（288 组 / 1,439 张白模 + 深度图）用 `scripts/gallery_poses.py`；它们是素体线稿，走路线③时注意保留服装，见上节「在线姿势参考图库」。配服装 / 人像 / 场景 / 光影用 `scripts/reference_library.py`（12 库），见「12 库角色参考」。
 
 姿势怎么选（大胆度阶梯 L0–L3、用户要求→姿势族映射表）：见 `SKILL.md` §4，或
 `scripts/run_vnccs_ui.py --list-poses` 列出全部 136 个姿势。
@@ -153,15 +179,16 @@ python3 scripts/qwen_pose_test.py \
 ├── prompts/            # 3 篇作者原提示词 + 参数
 ├── references/         # 效果展示图（L0/L1/L2 海边对照）+ 默认人物图
 ├── downloads/samples/  # 作者原图 + 作者元数据 + 原始工作流 JSON
-└── pose_library/       # 55 个手工精选 VNCCS 姿势 + gallery_poses/（1,439 条在线姿势目录，按需下载参考图）
+├── pose_library/       # 55 个手工精选 VNCCS 姿势 + gallery_poses/（1,439 条在线姿势目录，按需下载参考图）
+└── reference_library/  # 12 库角色参考目录（PoseWear 集成，5,703 条；图片按需下载）
 ```
 
 ## 说明
 
 - 本仓库原创代码与文档（`scripts/`、`workflows/`、`prompts/`、`SKILL.md`、README 等）采用 [Apache License 2.0](LICENSE)
-- 第三方素材不在 Apache-2.0 覆盖范围内，权利归各自原作者：`downloads/samples/` 作者原图（Civitai 作者）、`pose_library/local_user_poses/` 社区姿势与预览（MIUProject / Totemistyk，其中 Ballet 仓库为 MIT）、`pose_library/gallery_poses/` 的图库元数据与按需下载图片（姿势图 © ギア @giaaibusi，中文整理 Anhao，仅限个人非商业参考）、模型与 LoRA（HF `Comfy-Org/Qwen-Image-2.1`、Civitai 2986844 / 2958918 / 2988215、RunningHubAI、MIUProject 等）
+- 第三方素材不在 Apache-2.0 覆盖范围内，权利归各自原作者：`downloads/samples/` 作者原图（Civitai 作者）、`pose_library/local_user_poses/` 社区姿势与预览（MIUProject / Totemistyk，其中 Ballet 仓库为 MIT）、`pose_library/gallery_poses/` 的图库元数据与按需下载图片（姿势图 © ギア @giaaibusi，中文整理 Anhao，仅限个人非商业参考）、`reference_library/` 的 12 库目录与按需下载图片（目录来自 PoseWear MIT；图片授权按库区分，见 `reference_library/README.md`）、模型与 LoRA（HF `Comfy-Org/Qwen-Image-2.1`、Civitai 2986844 / 2958918 / 2988215、RunningHubAI、MIUProject 等）
 - NSFW 示例图仅供配方演示；仓库为公开仓库，介意图片的先收藏后阅读
 
 ## 致谢
 
-本仓库的姿势控制能力（路线③④）与 136 姿势库基于 [AHEKOT](https://github.com/AHEKOT/ComfyUI_VNCCS_Utils)（VNCCS_Utils）、[Totemistyk](https://huggingface.co/Totemistyk)、[MIUProject](https://huggingface.co/MIUProject) 的开源工作；在线姿势目录来自 [POSE & CHARACTER Atlas](https://ai-pose-gallery.anhao.app/)（原图 ギア [@giaaibusi](https://x.com/giaaibusi)，中文整理 [Anhao](https://x.com/anhao_ai)）；底模与 LoRA 来自 Qwen / Comfy-Org、RunningHubAI 及 Civitai 的 tawsLoRa、TheseAlpacas、posture-v3。感谢所有作者。
+本仓库的姿势控制能力（路线③④）与 136 姿势库基于 [AHEKOT](https://github.com/AHEKOT/ComfyUI_VNCCS_Utils)（VNCCS_Utils）、[Totemistyk](https://huggingface.co/Totemistyk)、[MIUProject](https://huggingface.co/MIUProject) 的开源工作；在线姿势目录来自 [POSE & CHARACTER Atlas](https://ai-pose-gallery.anhao.app/)（原图 ギア [@giaaibusi](https://x.com/giaaibusi)，中文整理 [Anhao](https://x.com/anhao_ai)）；12 库目录来自 [PoseWear](https://github.com/atuizz/posewear)（MIT）；底模与 LoRA 来自 Qwen / Comfy-Org、RunningHubAI 及 Civitai 的 tawsLoRa、TheseAlpacas、posture-v3。感谢所有作者。
