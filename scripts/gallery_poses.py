@@ -188,16 +188,23 @@ def _save_manifest(manifest: dict) -> None:
     tmp.replace(MANIFEST_PATH)
 
 
-def resolve_pose(item_id: str, base: str = DEFAULT_BASE, force: bool = False) -> Path:
-    """Return a local white-model render for `item_id`, downloading it if needed."""
+def resolve_pose(item_id: str, base: str = DEFAULT_BASE, force: bool = False,
+                 kind: str = "image") -> Path:
+    """Return a local pose render for `item_id`, downloading it if needed.
+
+    kind="image" is the white-model render; kind="depth" is its depth map.
+    """
+    if kind not in ("image", "depth"):
+        raise ValueError(f"unknown pose kind: {kind}")
     catalog = _load_catalog()
     item = next((entry for entry in catalog if entry.get("id") == item_id), None)
     if item is None:
         raise ValueError(
             f"unknown pose id: {item_id} (search with `gallery_poses.py list --query ...`)"
         )
-    relative = _rel_path(item, "image")
-    local = IMAGE_DIR / Path(relative).name
+    relative = _rel_path(item, kind)
+    directory = DEPTH_DIR if kind == "depth" else IMAGE_DIR
+    local = directory / Path(relative).name
     url = f"{base.rstrip('/')}/{urllib.parse.quote(relative)}"
     _download(url, local, force=force)
     manifest = _load_manifest()
@@ -207,8 +214,8 @@ def resolve_pose(item_id: str, base: str = DEFAULT_BASE, force: bool = False) ->
         "family": item.get("体系", ""),
         "category": item.get("分类", ""),
         "angle": item.get("角度", ""),
-        "image": str(local.relative_to(ROOT)) if local.is_relative_to(ROOT) else str(local),
-        "image_url": url,
+        kind: str(local.relative_to(ROOT)) if local.is_relative_to(ROOT) else str(local),
+        f"{kind}_url": url,
     })
     _save_manifest(manifest)
     return local

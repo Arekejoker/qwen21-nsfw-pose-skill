@@ -167,6 +167,20 @@ python3 scripts/gallery_poses.py fetch --group full_sexy_P001 --depth
 拿到图后可以直接给路线③用 `--gallery-pose <id>`，或当普通参考图使用。用法与授权见
 `pose_library/gallery_poses/README.md`。
 
+### 4.2 可选：12 库角色参考（5,703 条）
+
+`reference_library/catalog/` 自带 PoseWear 的 10 个库目录（服装 / 动画服装 / 人像 / 历代服饰 /
+表情 / 发型 / 场景 / 光影 / 道具 / 家具），姿势与深度复用上面的 gallery。装好即可检索：
+
+```bash
+python3 scripts/reference_library.py collections
+python3 scripts/reference_library.py list --collection costume --query 连衣裙
+python3 scripts/reference_library.py fetch --collection costume --id SPR-0001 --variant thumb
+```
+
+图片按需下载到 `reference_library/cache/`（git 忽略）；各库授权不同，见
+`reference_library/README.md`。
+
 ## 5. 运行脚本
 
 ```bash

@@ -50,6 +50,12 @@ python3 scripts/gallery_poses.py sync
 - 想要**裸体/素体姿态**或只借姿势构图：可以用这里的白模图；
 - 图库的深度图适合接 ControlNet Depth 一类的工作流（本包默认工作流不含 ControlNet）。
 
+## 其他 10 个参考库
+
+同一套姿势之外，PoseWear 的服装 / 人像 / 场景 / 光影 / 道具 / 家具等 10 个库已经接入
+`reference_library/`，用 `python3 scripts/reference_library.py collections` 查看，用法见
+`reference_library/README.md`。姿势与深度仍复用本目录的缓存。
+
 ## 来源与授权
 
 - 图库：<https://ai-pose-gallery.anhao.app/> · 源码/数据：<https://github.com/anhao/ai-pose-gallery-zh>

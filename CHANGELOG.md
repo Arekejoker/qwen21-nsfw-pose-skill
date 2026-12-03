@@ -13,10 +13,17 @@ documented, reproducible states of the scripts + docs rather than an API contrac
   from [POSE & CHARACTER Atlas](https://ai-pose-gallery.anhao.app/). `scripts/gallery_poses.py`
   searches it offline and downloads renders on demand (`stats` / `list` / `fetch` / `sync`);
   images stay out of git, keeping the package small.
+- **12-collection character reference library** — `reference_library/catalog/` syncs
+  PoseWear's 10 non-pose catalogs (1,407 outfits, 1,760 anime outfits, 1,499 portraits,
+  57 historical outfits, 95 expressions, 122 hairstyles, 64 scenes, 50 lighting setups,
+  32 props, 41 furniture pieces). `scripts/reference_library.py` searches all 12
+  collections (pose/depth included) and downloads originals or thumbnails on demand:
+  5,703 catalog entries / 8,820 image references, images stay out of git.
 - **`run_pose_transfer.py --gallery-pose <id>`** — resolve a pose id from the atlas,
   download the render if needed, and use it as the route ③ pose reference in one command.
 - Docs: README / README.en / SKILL / setup now cover the atlas, the two-library split
-  (image references vs VNCCS bone JSON), counts and licensing (pose images © ギア, index by Anhao).
+  (image references vs VNCCS bone JSON), the 12-collection reference library, counts and
+  licensing (pose images © ギア, index by Anhao; catalogs from PoseWear, MIT).
 - `VNCCS_LORA` environment variable: choose the VNCCS PoseStudio LoRA file for routes ③ and ④
   (`run_pose_transfer.py`, `run_vnccs_ui.py`) and for the `doctor.py` LoRA check. The default is
   still `VNCCS_QI2_PoseStudioV1.1.safetensors`. Route ③'s `--lora` flag still takes precedence.
