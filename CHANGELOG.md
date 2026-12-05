@@ -4,6 +4,15 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
+## [1.3.1] — 2026-12-05
+
+### Changed
+
+- `qpose version` / `qpose --version` / `capabilities` now report the package
+  version (`1.3.1`) instead of a separate CLI version starting at `0.1.0`.
+  `scripts/validate_package.py` checks that `qpose.VERSION` matches the top
+  CHANGELOG entry, so the two cannot drift again.
+
 ## [1.3.0] — 2026-12-05
 
 Since 1.2.0: an agent-first CLI, a 3D pose viewer, a self-contained side-panel card,

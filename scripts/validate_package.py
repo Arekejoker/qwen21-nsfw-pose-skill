@@ -182,6 +182,13 @@ else:
                   for row in card_rows),
               "qpose card previews must be embedded data: URLs")
 
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    match = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
+    check(match is not None, "CHANGELOG has no versioned release heading")
+    if match:
+        check(match.group(1) == qpose.VERSION,
+              f"qpose VERSION {qpose.VERSION} does not match CHANGELOG {match.group(1)}")
+
 if errors:
     for error in errors:
         print(f"FAIL: {error}", file=sys.stderr)
