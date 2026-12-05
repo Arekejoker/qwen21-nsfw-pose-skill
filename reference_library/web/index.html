@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Qwen 角色参考台 · 12 库本地选图</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237dd3fc'/%3E%3Ctext x='16' y='23' font-size='20' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%230b0d12'%3EQ%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">Q</div>
+      <div>
+        <h1>Qwen 角色参考台</h1>
+        <p>12 个库 · 5,703 条目录 · 本地选图，复制命令</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="revealBtn" class="ghost" type="button">显示图片 (18+)</button>
+      <a class="ghost" href="https://posewear.pages.dev/" target="_blank" rel="noreferrer">PoseWear ↗</a>
+    </div>
+  </header>
+
+  <nav id="tabs" class="tabs" aria-label="素材库"></nav>
+
+  <main>
+    <section class="toolbar">
+      <input id="search" type="search" placeholder="搜索名称 / 标签 / ID（支持中英日）" autocomplete="off">
+      <select id="category" aria-label="分类"><option value="">全部分类</option></select>
+      <select id="line" aria-label="系列"><option value="">全部系列</option></select>
+      <select id="angle" aria-label="视角"><option value="">全部视角</option></select>
+      <button id="randomBtn" class="ghost" type="button">随机一个</button>
+      <span id="count" class="count"></span>
+    </section>
+
+    <div id="notice" class="notice hidden"></div>
+    <section id="grid" class="grid" aria-live="polite"></section>
+    <div id="moreWrap" class="more-wrap hidden">
+      <button id="moreBtn" class="primary" type="button">加载更多</button>
+    </div>
+    <div id="empty" class="empty hidden">没有匹配的条目。</div>
+  </main>
+
+  <div id="tray" class="tray hidden">
+    <div class="tray-head">
+      <strong>参考配方</strong>
+      <span id="trayCount" class="muted"></span>
+      <span class="spacer"></span>
+      <button id="trayBuild" class="primary small" type="button">查看配方</button>
+      <button id="trayClear" class="ghost small" type="button">清空</button>
+    </div>
+    <div id="traySlots" class="tray-slots"></div>
+  </div>
+
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close></div>
+    <div class="modal-card">
+      <button class="modal-close" type="button" data-close aria-label="关闭">×</button>
+      <div class="modal-media">
+        <img id="modalImg" alt="">
+        <div id="modalAngles" class="angle-chips"></div>
+      </div>
+      <div class="modal-info">
+        <span id="modalPill" class="pill"></span>
+        <h2 id="modalTitle"></h2>
+        <p id="modalSub" class="sub"></p>
+        <div id="modalDesc" class="desc"></div>
+        <div id="modalActions" class="modal-actions"></div>
+        <pre id="modalCommand" class="command"></pre>
+        <div id="modalSource" class="source"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="recipeModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-recipe-close></div>
+    <div class="recipe-card">
+      <button class="modal-close" type="button" data-recipe-close aria-label="关闭">×</button>
+      <h2>参考配方</h2>
+      <p class="hint">把下面的描述当提示词骨架；现有脚本最多吃两张图（路线③：人物 + 姿势），其余参考图用于描述或支持多图的模型。</p>
+      <textarea id="recipeText" readonly></textarea>
+      <div class="recipe-actions">
+        <button id="copyRecipe" class="primary" type="button">复制提示词</button>
+        <button id="copyCommands" class="ghost" type="button">复制下载命令</button>
+        <span id="recipeFeedback" class="copy-feedback"></span>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p>图片版权归原作者，仅限个人学习与非商业参考；姿势/服装 © ギア（@giaaibusi），人像 CC0，发型 CharaDB，表情 WaveSpeed / ICT，场景等 CC0。目录来自 <a href="https://github.com/atuizz/posewear" target="_blank" rel="noreferrer">PoseWear</a>（MIT）与 <a href="https://ai-pose-gallery.anhao.app/" target="_blank" rel="noreferrer">POSE &amp; CHARACTER Atlas</a>。</p>
+    <p>本地静态页，不上传任何内容；缩略图直接从上游热链加载。18+ 内容默认模糊，右上角可切换。</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

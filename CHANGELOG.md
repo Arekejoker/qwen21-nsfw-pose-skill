@@ -4,6 +4,15 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
+## [Unreleased]
+
+### Added
+
+- **Local reference-library web picker** — `reference_library/web/` is a zero-build
+  static picker over the 12 catalogs: filters/search, angle previews, copyable fetch
+  and route-③ commands, a recipe tray, and an 18+ blur toggle. Run it with
+  `python3 -m http.server 8787` and open `/reference_library/web/`.
+
 ## [1.2.0] — 2026-12-05
 
 Since 1.1.0: an online pose atlas, a 12-collection character reference library, one-command

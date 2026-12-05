@@ -149,6 +149,10 @@ for relative in (
     "install/setup.md",
     "references/src_standing.png",
     "downloads/samples/phase5_meta.json",
+    "reference_library/web/index.html",
+    "reference_library/web/app.js",
+    "reference_library/web/style.css",
+    "reference_library/web/README.md",
 ):
     check((ROOT / relative).is_file(), f"missing required package file: {relative}")
 

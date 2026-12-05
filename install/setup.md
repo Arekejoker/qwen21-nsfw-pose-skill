@@ -181,6 +181,13 @@ python3 scripts/reference_library.py fetch --collection costume --id SPR-0001 --
 图片按需下载到 `reference_library/cache/`（git 忽略）；各库授权不同，见
 `reference_library/README.md`。
 
+也可以开本地选图台（零构建，只读目录）：
+
+```bash
+python3 -m http.server 8787
+# 打开 http://localhost:8787/reference_library/web/
+```
+
 ## 5. 运行脚本
 
 ```bash

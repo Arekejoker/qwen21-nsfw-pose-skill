@@ -25,6 +25,16 @@
 > （原图 SHA-256 一致）。本目录不重复存姿势图片，`pose` / `depth` 的下载仍走
 > `pose_library/gallery_poses/` 的缓存；`scripts/reference_library.py` 只是多了统一检索入口。
 
+## 本地选图台
+
+```bash
+cd qwen21-nsfw-pose   # 或你的仓库路径
+python3 -m http.server 8787
+```
+
+打开 <http://localhost:8787/reference_library/web/>：12 库 tab、搜索/筛选、多视角预览、
+复制 ID / fetch / 路线③命令、参考配方托盘；18+ 默认模糊。零构建、无后端、不上传。
+
 ## 用法
 
 ```bash
