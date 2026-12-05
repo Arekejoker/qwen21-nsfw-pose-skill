@@ -178,6 +178,10 @@ CAPABILITIES = {
             "usage": "qpose serve [--port 8787] [--bind 127.0.0.1]",
             "description": "static server for the 3D viewer / picker",
         },
+        "card": {
+            "usage": "qpose card [--out FILE] [--viewer-base URL] [--query Q] [--limit N] [--json]",
+            "description": "self-contained HTML card for agent side panels (2D thumbnails + 3D deep link)",
+        },
     },
     "environment": {
         "COMFYUI_URL": "default http://127.0.0.1:8188",
@@ -459,6 +463,160 @@ def cmd_generate_transfer(args) -> int:
 
 
 # ---------------------------------------------------------------------------
+# inline card (agent side panels)
+# ---------------------------------------------------------------------------
+
+_CARD_TEMPLATE = """<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font: 13px/1.45 var(--font-sans, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+    color: var(--foreground, #1f2430);
+  }
+  @media (prefers-color-scheme: dark) { body { color: var(--foreground, #e8edf4); } }
+  #qpose-card { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+  .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .meta { min-width: 150px; }
+  .title { font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+  .sub { color: var(--muted, #7b8494); font-size: 11.5px; margin-top: 2px; }
+  .grow { flex: 1; }
+  #search {
+    width: 168px; max-width: 42vw; padding: 6px 9px;
+    border: 1px solid var(--border, rgba(127,127,127,.3));
+    border-radius: var(--radius, 8px);
+    background: var(--background, transparent); color: inherit; font: inherit; outline: none;
+  }
+  #search:focus { border-color: var(--primary, #3b82f6); }
+  .open {
+    text-decoration: none; font-weight: 600; font-size: 12.5px;
+    color: var(--primary, #2563eb); white-space: nowrap;
+  }
+  .open:hover { text-decoration: underline; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px; max-height: 420px; overflow: auto; padding: 2px;
+  }
+  .pose {
+    display: flex; flex-direction: column; gap: 4px; padding: 5px;
+    border: 1px solid var(--border, rgba(127,127,127,.25));
+    border-radius: var(--radius, 8px);
+    background: var(--card, transparent); cursor: pointer; text-align: left;
+    color: inherit; font: inherit;
+  }
+  .pose:hover { border-color: var(--primary, #3b82f6); }
+  .pose.active { border-color: var(--primary, #3b82f6); box-shadow: 0 0 0 1px var(--primary, #3b82f6) inset; }
+  .pose img {
+    width: 100%; aspect-ratio: 3 / 4; object-fit: contain;
+    border-radius: calc(var(--radius, 8px) - 3px); background: rgba(127,127,127,.08);
+  }
+  .pose span {
+    font-size: 10.5px; line-height: 1.3; color: var(--muted, #7b8494);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+</style>
+</head>
+<body>
+<div id="qpose-card">
+  <div class="head">
+    <div class="meta">
+      <div class="title">姿势库</div>
+      <div class="sub" id="sel">__COUNT__ 个 VNCCS 3D 姿势 · 点选后在 3D 中查看</div>
+    </div>
+    <div class="grow"></div>
+    <input id="search" type="search" placeholder="搜索姿势…" autocomplete="off">
+    <a id="open" class="open" target="_blank" rel="noreferrer">在 3D 中打开 →</a>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+const POSES = __DATA__;
+const VIEWER = __VIEWER__;
+const grid = document.getElementById('grid');
+const search = document.getElementById('search');
+const sel = document.getElementById('sel');
+const open = document.getElementById('open');
+let current = null;
+
+function render() {
+  const q = search.value.trim().toLowerCase();
+  grid.replaceChildren();
+  const rows = POSES.filter((p) => !q
+    || p.name.toLowerCase().includes(q)
+    || p.id.toLowerCase().includes(q));
+  for (const p of rows) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pose' + (current && current.id === p.id ? ' active' : '');
+    const img = document.createElement('img');
+    img.src = p.preview;
+    img.alt = '';
+    img.loading = 'lazy';
+    const label = document.createElement('span');
+    label.textContent = p.name;
+    button.append(img, label);
+    button.addEventListener('click', () => { current = p; render(); });
+    grid.appendChild(button);
+  }
+  if (current) {
+    sel.textContent = '已选：' + current.name;
+    open.href = VIEWER + '/studio/pose3d/?pose=' + encodeURIComponent(current.id);
+  } else {
+    sel.textContent = '点一个姿势';
+  }
+}
+search.addEventListener('input', render);
+if (POSES.length) current = POSES[0];
+render();
+</script>
+</body>
+</html>
+"""
+
+
+def _card_items(items: list[dict]) -> list[dict]:
+    from urllib.parse import unquote
+
+    rows = []
+    for item in items:
+        preview = item.get("preview")
+        if not preview:
+            continue
+        path = (VIEWER_DIR / unquote(preview)).resolve()
+        rows.append({"id": item["id"], "name": item["name"], "preview": str(path)})
+    return rows
+
+
+def cmd_card(args) -> int:
+    items = _load_pose_catalog()
+    query = (args.query or "").strip().lower()
+    if query:
+        items = [i for i in items if query in i["name"].lower() or query in i["id"].lower()]
+    if args.limit:
+        items = items[: args.limit]
+    rows = _card_items(items)
+    if not rows:
+        return fail("card", "no poses matched", args.json)
+    html = (_CARD_TEMPLATE
+            .replace("__DATA__", json.dumps(rows, ensure_ascii=False))
+            .replace("__VIEWER__", json.dumps(args.viewer_base.rstrip("/")))
+            .replace("__COUNT__", str(len(rows))))
+    out = Path(args.out) if args.out else VIEWER_DIR / "card.html"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(html, encoding="utf-8")
+    data = {"out": str(out.resolve()), "poses": len(rows), "viewer_base": args.viewer_base}
+    if args.json:
+        return emit("card", data, True)
+    print(out.resolve())
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # serve
 # ---------------------------------------------------------------------------
 
@@ -633,6 +791,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_transfer.add_argument("--lora-strength", type=float, default=1.0)
     p_transfer.add_argument("--json", action="store_true")
     p_transfer.set_defaults(func=cmd_generate_transfer)
+
+    # card
+    p_card = sub.add_parser("card", help="self-contained HTML pose card for agent side panels")
+    p_card.add_argument("--out", help="output HTML path (default: studio/pose3d/card.html)")
+    p_card.add_argument("--viewer-base", default="http://127.0.0.1:8787",
+                        help="base URL of the running viewer server")
+    p_card.add_argument("--query")
+    p_card.add_argument("--limit", type=int, default=0)
+    p_card.add_argument("--json", action="store_true")
+    p_card.set_defaults(func=cmd_card)
 
     # serve
     p_serve = sub.add_parser("serve", help="static server for the 3D viewer / picker")

@@ -14,6 +14,9 @@ documented, reproducible states of the scripts + docs rather than an API contrac
   `pose` / `gallery` / `ref` / `generate` wrap the existing scripts. Also adds
   `--json` to `gallery stats` and `ref collections|stats`, and makes the 3D
   viewer accept `?pose=<id>` deep links.
+- **`qpose card`** — generates a self-contained HTML card (2D pose thumbnails,
+  search, select, 3D deep link) for agent side panels such as T3 Code's inline
+  HTML renderer. No external assets beyond the local preview files.
 - **3D pose viewer** — `studio/pose3d/` renders the 55 bundled VNCCS poses with a
   MakeHuman mannequin (three.js, MIT/CC0 assets): orbit, zoom, pan, pose search,
   and a pose list with previews. Zero build, no backend; linked from the picker.
