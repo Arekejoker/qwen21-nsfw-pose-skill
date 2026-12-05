@@ -251,11 +251,12 @@ was changed next to the delivered image. Evidence to cite:
   (node id 99) between `UNETLoader` and `KSampler`. Civitai showcase workflows
   often stack 3–5 LoRAs; to reproduce those, chain extra `LoraLoaderModelOnly`
   nodes in `build_workflow()`.
-- **No refine pass / no EasyCache.** Authors add a 2× lanczos upscale + a 25-step
+- **No EasyCache; optional refine.** Authors add a 2× lanczos upscale + a 25-step
   `denoise 0.35` pass and `EasyCache`; `QwenImage21Cache` is broken on the
   original host (`aimdo memory compile error`) and the route ④ runner removes it.
-  A/B runs matched the authors' look without the refine pass — add it only when
-  a job needs extra sharpness.
+  Without a refine pass A/B runs matched the authors' look; when a job needs
+  extra sharpness, `qwen_pose_test.py --refine` adds the same 2× lanczos +
+  low-denoise pass (`--refine-scale`, `--refine-denoise`, `--refine-steps`).
 
 ## 4. Pose selection (the "boldness scale") — match the user's request
 
