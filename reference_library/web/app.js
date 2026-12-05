@@ -463,6 +463,7 @@ function toggleReveal() {
 function applyReveal() {
   document.body.classList.toggle('reveal', state.reveal);
   $('#revealBtn').textContent = state.reveal ? '隐藏图片 (18+)' : '显示图片 (18+)';
+  $('#blurNotice').classList.toggle('hidden', state.reveal);
 }
 
 function randomItem() {
@@ -516,6 +517,7 @@ function init() {
   }, { rootMargin: '500px' }).observe(moreWrap);
 
   $('#revealBtn').addEventListener('click', toggleReveal);
+  $('#revealInline').addEventListener('click', toggleReveal);
 
   $('#modal').addEventListener('click', (event) => {
     if (event.target.closest('[data-close]')) { closeModal(); return; }
