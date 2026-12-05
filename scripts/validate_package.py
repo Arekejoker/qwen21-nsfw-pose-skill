@@ -163,6 +163,25 @@ for relative in (
 ):
     check((ROOT / relative).is_file(), f"missing required package file: {relative}")
 
+# qpose card must stay standalone: every preview has to be an embedded data URL
+sys.path.insert(0, str(ROOT))
+try:
+    import qpose
+except Exception as exc:  # noqa: BLE001 - report, do not crash the checker
+    errors.append(f"cannot import qpose.py: {exc}")
+else:
+    try:
+        card_rows = qpose._card_items(qpose._load_pose_catalog())
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"qpose card data failed: {exc}")
+    else:
+        check(len(card_rows) == len(pose_jsons),
+              f"qpose card should include {len(pose_jsons)} poses, found {len(card_rows)}")
+        check(all(str(row.get("preview", "")).startswith("data:image/")
+                  and ";base64," in str(row.get("preview", ""))
+                  for row in card_rows),
+              "qpose card previews must be embedded data: URLs")
+
 if errors:
     for error in errors:
         print(f"FAIL: {error}", file=sys.stderr)
