@@ -29,7 +29,7 @@ const state = {
   filtered: [],
   visible: 0,
   loadToken: 0,
-  reveal: localStorage.getItem('qwen-reveal') === '1',
+  reveal: localStorage.getItem('qwen-hide-images') !== '1',
   recipe: [],
   current: null,
   currentAngle: 0,
@@ -456,14 +456,13 @@ function closeRecipe() {
 
 function toggleReveal() {
   state.reveal = !state.reveal;
-  localStorage.setItem('qwen-reveal', state.reveal ? '1' : '0');
+  localStorage.setItem('qwen-hide-images', state.reveal ? '0' : '1');
   applyReveal();
 }
 
 function applyReveal() {
   document.body.classList.toggle('reveal', state.reveal);
-  $('#revealBtn').textContent = state.reveal ? '隐藏图片 (18+)' : '显示图片 (18+)';
-  $('#blurNotice').classList.toggle('hidden', state.reveal);
+  $('#revealBtn').textContent = state.reveal ? '隐藏图片' : '显示图片';
 }
 
 function randomItem() {
@@ -517,7 +516,6 @@ function init() {
   }, { rootMargin: '500px' }).observe(moreWrap);
 
   $('#revealBtn').addEventListener('click', toggleReveal);
-  $('#revealInline').addEventListener('click', toggleReveal);
 
   $('#modal').addEventListener('click', (event) => {
     if (event.target.closest('[data-close]')) { closeModal(); return; }
