@@ -8,6 +8,9 @@ documented, reproducible states of the scripts + docs rather than an API contrac
 
 ### Added
 
+- **3D pose viewer** — `studio/pose3d/` renders the 55 bundled VNCCS poses with a
+  MakeHuman mannequin (three.js, MIT/CC0 assets): orbit, zoom, pan, pose search,
+  and a pose list with previews. Zero build, no backend; linked from the picker.
 - **Local reference-library web picker** — `reference_library/web/` is a zero-build
   static picker over the 12 catalogs: filters/search, angle previews, copyable fetch
   and route-③ commands, a recipe tray. Images show directly by default with an
