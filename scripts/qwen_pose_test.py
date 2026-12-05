@@ -205,6 +205,48 @@ def build_workflow(mode: str, cfg: dict) -> tuple[dict, dict]:
         applied.update(lora=cfg["lora"], lora_strength=cfg["lora_strength"])
     else:
         applied.update(lora=None, lora_strength=None)
+
+    if cfg.get("refine"):
+        # Hires refine pass, mirroring the authors' showcase graphs: 2x lanczos
+        # upscale of the decoded base image, re-encode, then a low-denoise
+        # KSampler at the higher resolution (their same-res refine used
+        # denoise 0.35 / seed 1024; we reuse the main seed for reproducibility).
+        vae_id = next(k for k, v in wf.items() if isinstance(v, dict) and v.get("class_type") == "VAELoader")
+        decode_id = next(k for k, v in wf.items() if isinstance(v, dict) and v.get("class_type") == "VAEDecode")
+        wf["91"] = {
+            "class_type": "ImageScaleBy",
+            "inputs": {"image": [decode_id, 0], "upscale_method": "lanczos",
+                       "scale_by": cfg["refine_scale"]},
+        }
+        wf["92"] = {
+            "class_type": "VAEEncode",
+            "inputs": {"pixels": ["91", 0], "vae": [vae_id, 0]},
+        }
+        wf["93"] = {
+            "class_type": "KSampler",
+            "inputs": {
+                "model": list(wf[ks]["inputs"]["model"]),
+                "positive": list(wf[ks]["inputs"]["positive"]),
+                "negative": list(wf[ks]["inputs"]["negative"]),
+                "latent_image": ["92", 0],
+                "seed": cfg["seed"],
+                "steps": cfg["refine_steps"],
+                "cfg": cfg["cfg"],
+                "sampler_name": cfg["sampler"],
+                "scheduler": cfg["scheduler"],
+                "denoise": cfg["refine_denoise"],
+            },
+        }
+        wf["94"] = {
+            "class_type": "VAEDecode",
+            "inputs": {"samples": ["93", 0], "vae": [vae_id, 0]},
+        }
+        wf[save_id]["inputs"]["images"] = ["94", 0]
+        applied.update(refine={
+            "scale": cfg["refine_scale"], "denoise": cfg["refine_denoise"],
+            "steps": cfg["refine_steps"], "seed": cfg["seed"],
+            "upscale": "lanczos", "note": "base image is upscaled 2x then re-sampled at low denoise",
+        })
     return wf, applied
 
 
@@ -248,6 +290,12 @@ def _parse() -> argparse.Namespace:
     p.add_argument("--resolution", type=int, default=1024)
     p.add_argument("--lora")
     p.add_argument("--lora-strength", type=float, default=0.8)
+    p.add_argument("--refine", action="store_true",
+                   help="add the hires refine pass: lanczos upscale x --refine-scale, "
+                        "then a low-denoise KSampler at the larger size (authors' showcase graphs do this)")
+    p.add_argument("--refine-scale", type=float, default=2.0)
+    p.add_argument("--refine-denoise", type=float, default=0.35)
+    p.add_argument("--refine-steps", type=int, default=25)
     return p.parse_args()
 
 
