@@ -4,7 +4,10 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
-## [Unreleased]
+## [1.2.0] — 2026-12-05
+
+Since 1.1.0: an online pose atlas, a 12-collection character reference library, one-command
+gallery poses in route ③, and a selectable VNCCS LoRA. No breaking changes.
 
 ### Added
 
@@ -69,5 +72,6 @@ rewritten README showcase. Routes are now ①②③④ with no gaps.
 Initial stable release: Routes ① T2I and ② Edit, the author recipe and prompt structure,
 boldness tiers L0–L3, the 136-pose VNCCS library, install guide and the author-case reproduction.
 
+[1.2.0]: https://github.com/Arekejoker/qwen21-nsfw-pose-skill/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Arekejoker/qwen21-nsfw-pose-skill/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Arekejoker/qwen21-nsfw-pose-skill/releases/tag/v1.0.0
