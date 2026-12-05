@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""qpose — agent-first CLI for the Qwen pose / reference / generation framework.
+
+Design goals
+------------
+* One stable entry point for any agent (Claude Code, Codex, Cursor, OpenClaw, ...).
+* Every command supports ``--json`` and returns the same envelope:
+      {"ok": true,  "command": "pose.list", "data": ...}
+      {"ok": false, "command": "pose.list", "error": {"message": "...", "hint": "..."}}
+* Exit code 0 on success, 1 on runtime error, 2 on usage error.
+* No interactive prompts. Safe to call from scripts.
+
+The heavy lifting stays in ``scripts/``; this file is the stable public contract.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import webbrowser
+from pathlib import Path
+from urllib.parse import quote
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parent
+SCRIPTS = ROOT / "scripts"
+VIEWER_DIR = ROOT / "studio" / "pose3d"
+POSE_CATALOG = VIEWER_DIR / "catalog.json"
+VERSION = "0.1.0"
+DEFAULT_PORT = 8787
+
+
+# ---------------------------------------------------------------------------
+# envelope helpers
+# ---------------------------------------------------------------------------
+
+def envelope(command: str, data=None, error: str | None = None, hint: str | None = None) -> dict:
+    if error is not None:
+        payload = {"ok": False, "command": command, "error": {"message": error}}
+        if hint:
+            payload["error"]["hint"] = hint
+        return payload
+    return {"ok": True, "command": command, "data": data}
+
+
+def emit(command: str, data, as_json: bool, human: str | None = None) -> int:
+    if as_json:
+        print(json.dumps(envelope(command, data=data), ensure_ascii=False, indent=1))
+    elif human is not None:
+        print(human)
+    return 0
+
+
+def fail(command: str, message: str, as_json: bool, hint: str | None = None) -> int:
+    if as_json:
+        print(json.dumps(envelope(command, error=message, hint=hint), ensure_ascii=False, indent=1))
+    else:
+        print(f"qpose: {message}", file=sys.stderr)
+        if hint:
+            print(f"hint: {hint}", file=sys.stderr)
+    return 1
+
+
+def _last_json_line(text: str):
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
+def delegate(command: str, script: str, argv: list[str], as_json: bool,
+             json_passthrough: bool = False) -> int:
+    """Run one of the repo scripts and normalise its output into the envelope."""
+    import subprocess
+
+    cmd = [sys.executable, str(SCRIPTS / script), *argv]
+    if as_json and json_passthrough:
+        cmd.append("--json")
+    proc = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True)
+    if proc.returncode != 0:
+        message = (proc.stderr or proc.stdout or f"{script} exited {proc.returncode}").strip()
+        return fail(command, message, as_json)
+    if as_json:
+        text = proc.stdout.strip()
+        data = None
+        if text:
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError:
+                data = _last_json_line(text)
+                if data is None:
+                    data = text
+        print(json.dumps(envelope(command, data=data), ensure_ascii=False, indent=1))
+    else:
+        if proc.stdout:
+            sys.stdout.write(proc.stdout)
+        if proc.stderr:
+            sys.stderr.write(proc.stderr)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# capabilities
+# ---------------------------------------------------------------------------
+
+CAPABILITIES = {
+    "name": "qpose",
+    "version": VERSION,
+    "description": "Agent-first CLI for Qwen pose / reference / generation workflows.",
+    "contract": {
+        "json_envelope": {"ok": True, "command": "<command>", "data": "<payload>"},
+        "error_envelope": {
+            "ok": False,
+            "command": "<command>",
+            "error": {"message": "<what failed>", "hint": "<optional next step>"},
+        },
+        "exit_codes": {"0": "success", "1": "runtime error", "2": "usage error"},
+        "json_flag": "add --json to any command",
+    },
+    "commands": {
+        "version": {"usage": "qpose version [--json]"},
+        "capabilities": {"usage": "qpose capabilities [--json]"},
+        "doctor": {
+            "usage": "qpose doctor [--json]",
+            "description": "read-only environment self-check (ComfyUI, models, LoRAs, pose library)",
+        },
+        "pose.list": {
+            "usage": "qpose pose list [--query Q] [--limit N] [--json]",
+            "returns": "array of {id,name,category,json,preview} (55 bundled VNCCS poses)",
+        },
+        "pose.show": {
+            "usage": "qpose pose show <id> [--full] [--json]",
+            "returns": "{id,name,category,bones,prompt,json,preview} or the full pose with --full",
+        },
+        "pose.view": {
+            "usage": "qpose pose view [<id>] [--port N] [--url-only] [--no-open]",
+            "returns": "3D viewer URL; ?pose=<id> preselects the pose",
+        },
+        "gallery.stats": {"usage": "qpose gallery stats [--json]"},
+        "gallery.list": {
+            "usage": "qpose gallery list [--query Q] [--angle A] [--category C] [--family F] [--group G] [--json]",
+            "returns": "online pose atlas entries (288 groups / 1,439 renders)",
+        },
+        "gallery.fetch": {
+            "usage": "qpose gallery fetch (--id ID... | --all | filters) [--depth] [--dest DIR] [--json]",
+        },
+        "gallery.sync": {"usage": "qpose gallery sync [--url URL]"},
+        "ref.collections": {
+            "usage": "qpose ref collections [--json]",
+            "returns": "12 collections with item/image counts",
+        },
+        "ref.stats": {"usage": "qpose ref stats [--json]"},
+        "ref.list": {
+            "usage": "qpose ref list --collection NAME [--query Q] [--category C] [--line L] [--angle A] [--id ID...] [--json]",
+        },
+        "ref.fetch": {
+            "usage": "qpose ref fetch --collection NAME (--id ID... | --all | filters) [--variant original|thumb] [--json]",
+        },
+        "ref.sync": {"usage": "qpose ref sync [--collection NAME]"},
+        "generate.t2i": {
+            "usage": "qpose generate t2i --name N --prompt P --out PATH [--lora L] [--seed N] [--json]",
+            "route": "①",
+        },
+        "generate.edit": {
+            "usage": "qpose generate edit --input IMG --name N --prompt P --out PATH [--json]",
+            "route": "②",
+        },
+        "generate.transfer": {
+            "usage": "qpose generate transfer --char IMG (--pose-ref IMG | --gallery-pose ID) --out PATH [--json]",
+            "route": "③",
+        },
+        "serve": {
+            "usage": "qpose serve [--port 8787] [--bind 127.0.0.1]",
+            "description": "static server for the 3D viewer / picker",
+        },
+    },
+    "environment": {
+        "COMFYUI_URL": "default http://127.0.0.1:8188",
+        "COMFYUI_INPUT": "ComfyUI input dir",
+        "COMFYUI_OUTPUT": "ComfyUI output dir",
+        "POSELAB": "repo root (auto-detected)",
+    },
+}
+
+
+# ---------------------------------------------------------------------------
+# pose commands (bundled VNCCS 3D poses)
+# ---------------------------------------------------------------------------
+
+def _load_pose_catalog() -> list[dict]:
+    if not POSE_CATALOG.is_file():
+        raise FileNotFoundError(f"pose catalog missing: {POSE_CATALOG}")
+    return json.loads(POSE_CATALOG.read_text(encoding="utf-8"))
+
+
+def _find_pose(items: list[dict], needle: str) -> dict | None:
+    needle = needle.strip()
+    for item in items:
+        if item["id"] == needle:
+            return item
+    lower = needle.lower()
+    for item in items:
+        if item["name"].lower() == lower:
+            return item
+    for item in items:
+        if lower in item["id"].lower() or lower in item["name"].lower():
+            return item
+    return None
+
+
+def cmd_pose_list(args) -> int:
+    items = _load_pose_catalog()
+    query = (args.query or "").strip().lower()
+    if query:
+        items = [i for i in items if query in i["name"].lower() or query in i["category"].lower()
+                 or query in i["id"].lower()]
+    if args.limit:
+        items = items[: args.limit]
+    if args.json:
+        return emit("pose.list", items, True)
+    if not items:
+        print("没有匹配的姿势。", file=sys.stderr)
+        return 1
+    for item in items:
+        print(f"{item['id']:<52} {item['name']}")
+    return 0
+
+
+def cmd_pose_show(args) -> int:
+    items = _load_pose_catalog()
+    item = _find_pose(items, args.id)
+    if item is None:
+        return fail("pose.show", f"pose not found: {args.id}", args.json,
+                    hint="run `qpose pose list` to see ids")
+    pose_path = (VIEWER_DIR / item["json"]).resolve()
+    pose = json.loads(pose_path.read_text(encoding="utf-8"))
+    data = {
+        "id": item["id"],
+        "name": item["name"],
+        "category": item["category"],
+        "json": str(pose_path),
+        "preview": str((VIEWER_DIR / item["preview"]).resolve()) if item.get("preview") else None,
+        "bones": len(pose.get("bones") or {}),
+        "prompt": pose.get("prompt") or "",
+        "schema_version": pose.get("schema_version"),
+    }
+    if args.full:
+        data["pose"] = pose
+    if args.json:
+        return emit("pose.show", data, True)
+    print(f"id       : {data['id']}")
+    print(f"name     : {data['name']}")
+    print(f"category : {data['category']}")
+    print(f"bones    : {data['bones']}")
+    print(f"json     : {data['json']}")
+    print(f"preview  : {data['preview']}")
+    return 0
+
+
+def _server_alive(port: int) -> bool:
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/studio/pose3d/", timeout=2) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
+def cmd_pose_view(args) -> int:
+    port = args.port
+    query = f"?pose={quote(args.id)}" if args.id else ""
+    url = f"http://127.0.0.1:{port}/studio/pose3d/{query}"
+    if args.url_only:
+        print(url)
+        return 0
+    if not _server_alive(port):
+        return fail(
+            "pose.view",
+            f"no viewer server on 127.0.0.1:{port}",
+            False,
+            hint=f"run `qpose serve --port {port}` in another terminal, or use --url-only",
+        )
+    if not args.no_open:
+        webbrowser.open(url)
+    print(url)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# gallery commands (online atlas)
+# ---------------------------------------------------------------------------
+
+def cmd_gallery(args) -> int:
+    argv: list[str] = [args.gallery_cmd]
+    if args.gallery_cmd in ("stats",):
+        return delegate("gallery.stats", "gallery_poses.py", argv, args.json,
+                        json_passthrough=True)
+    if args.gallery_cmd == "list":
+        for flag in ("family", "category", "angle", "query", "group"):
+            value = getattr(args, flag, None)
+            if value:
+                argv += [f"--{flag}", value]
+        if args.limit:
+            argv += ["--limit", str(args.limit)]
+        return delegate("gallery.list", "gallery_poses.py", argv, args.json,
+                        json_passthrough=True)
+    if args.gallery_cmd == "fetch":
+        for flag in ("family", "category", "angle", "query", "group"):
+            value = getattr(args, flag, None)
+            if value:
+                argv += [f"--{flag}", value]
+        if args.id:
+            argv += ["--id", *args.id]
+        if args.all:
+            argv.append("--all")
+        if args.depth:
+            argv.append("--depth")
+        if args.dest:
+            argv += ["--dest", args.dest]
+        if args.force:
+            argv.append("--force")
+        if args.dry_run:
+            argv.append("--dry-run")
+        return delegate("gallery.fetch", "gallery_poses.py", argv, args.json,
+                        json_passthrough=True)
+    if args.gallery_cmd == "sync":
+        if args.url:
+            argv += ["--url", args.url]
+        return delegate("gallery.sync", "gallery_poses.py", argv, args.json)
+    return 2
+
+
+# ---------------------------------------------------------------------------
+# reference-library commands (12 collections)
+# ---------------------------------------------------------------------------
+
+def cmd_ref(args) -> int:
+    argv: list[str] = [args.ref_cmd]
+    if args.ref_cmd in ("collections", "stats"):
+        return delegate(f"ref.{args.ref_cmd}", "reference_library.py", argv, args.json,
+                        json_passthrough=True)
+    if args.ref_cmd == "list":
+        argv += ["--collection", args.collection]
+        for flag in ("query", "category", "line", "angle", "group"):
+            value = getattr(args, flag, None)
+            if value:
+                argv += [f"--{flag}", value]
+        if args.id:
+            argv += ["--id", *args.id]
+        if args.limit:
+            argv += ["--limit", str(args.limit)]
+        return delegate("ref.list", "reference_library.py", argv, args.json,
+                        json_passthrough=True)
+    if args.ref_cmd == "fetch":
+        argv += ["--collection", args.collection]
+        for flag in ("query", "category", "line", "angle", "group"):
+            value = getattr(args, flag, None)
+            if value:
+                argv += [f"--{flag}", value]
+        if args.id:
+            argv += ["--id", *args.id]
+        if args.all:
+            argv.append("--all")
+        if args.depth:
+            argv.append("--depth")
+        if args.variant:
+            argv += ["--variant", args.variant]
+        if args.dest:
+            argv += ["--dest", args.dest]
+        if args.force:
+            argv.append("--force")
+        if args.dry_run:
+            argv.append("--dry-run")
+        return delegate("ref.fetch", "reference_library.py", argv, args.json,
+                        json_passthrough=True)
+    if args.ref_cmd == "sync":
+        if args.collection:
+            argv += ["--collection", args.collection]
+        return delegate("ref.sync", "reference_library.py", argv, args.json)
+    return 2
+
+
+# ---------------------------------------------------------------------------
+# generation
+# ---------------------------------------------------------------------------
+
+def _add_common_generate(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--name", required=True, help="run name / ComfyUI subfolder")
+    parser.add_argument("--prompt", required=True)
+    parser.add_argument("--out", required=True, help="output image path")
+    parser.add_argument("--negative", default="")
+    parser.add_argument("--seed", type=int, default=424242)
+    parser.add_argument("--steps", type=int, default=40)
+    parser.add_argument("--cfg", type=float, default=1.0)
+    parser.add_argument("--sampler", default="euler")
+    parser.add_argument("--scheduler", default="simple")
+    parser.add_argument("--width", type=int, default=1344)
+    parser.add_argument("--height", type=int, default=768)
+    parser.add_argument("--resolution", type=int, default=1024)
+    parser.add_argument("--lora")
+    parser.add_argument("--lora-strength", type=float, default=0.8)
+    parser.add_argument("--json", action="store_true")
+
+
+def cmd_generate_t2i(args) -> int:
+    argv = [
+        "--mode", "t2i", "--name", args.name, "--prompt", args.prompt,
+        "--out", args.out, "--negative", args.negative,
+        "--seed", str(args.seed), "--steps", str(args.steps),
+        "--cfg", str(args.cfg), "--sampler", args.sampler,
+        "--scheduler", args.scheduler,
+        "--width", str(args.width), "--height", str(args.height),
+        "--resolution", str(args.resolution),
+        "--lora-strength", str(args.lora_strength),
+    ]
+    if args.lora:
+        argv += ["--lora", args.lora]
+    return delegate("generate.t2i", "qwen_pose_test.py", argv, args.json)
+
+
+def cmd_generate_edit(args) -> int:
+    argv = [
+        "--mode", "edit", "--input", args.input, "--name", args.name,
+        "--prompt", args.prompt, "--out", args.out, "--negative", args.negative,
+        "--seed", str(args.seed), "--steps", str(args.steps),
+        "--cfg", str(args.cfg), "--sampler", args.sampler,
+        "--scheduler", args.scheduler, "--denoise", str(args.denoise),
+        "--resolution", str(args.resolution),
+        "--lora-strength", str(args.lora_strength),
+    ]
+    if args.lora:
+        argv += ["--lora", args.lora]
+    return delegate("generate.edit", "qwen_pose_test.py", argv, args.json)
+
+
+def cmd_generate_transfer(args) -> int:
+    argv = [
+        "--char", args.char, "--out", args.out,
+        "--seed", str(args.seed), "--steps", str(args.steps),
+        "--cfg", str(args.cfg), "--sampler", args.sampler,
+        "--scheduler", args.scheduler, "--resolution", str(args.resolution),
+        "--lora", args.lora, "--lora-strength", str(args.lora_strength),
+    ]
+    if args.name:
+        argv += ["--name", args.name]
+    if args.pose_ref:
+        argv += ["--pose-ref", args.pose_ref]
+    if args.gallery_pose:
+        argv += ["--gallery-pose", args.gallery_pose]
+    if args.prompt:
+        argv += ["--prompt", args.prompt]
+    if args.negative:
+        argv += ["--negative", args.negative]
+    return delegate("generate.transfer", "run_pose_transfer.py", argv, args.json)
+
+
+# ---------------------------------------------------------------------------
+# serve
+# ---------------------------------------------------------------------------
+
+def cmd_serve(args) -> int:
+    import functools
+    import http.server
+
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
+    try:
+        with http.server.ThreadingHTTPServer((args.bind, args.port), handler) as httpd:
+            print(f"qpose serve: http://{args.bind}:{args.port}/studio/pose3d/")
+            print(f"             http://{args.bind}:{args.port}/reference_library/web/")
+            httpd.serve_forever()
+    except KeyboardInterrupt:
+        return 0
+    except OSError as exc:
+        return fail("serve", f"cannot bind {args.bind}:{args.port}: {exc}", False)
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# parser
+# ---------------------------------------------------------------------------
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="qpose",
+        description="Agent-first CLI for the Qwen pose / reference / generation framework.",
+        epilog="Every command supports --json. See `qpose capabilities --json`.",
+    )
+    parser.add_argument("--version", action="version", version=f"qpose {VERSION}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_version = sub.add_parser("version", help="print qpose version")
+    p_version.add_argument("--json", action="store_true")
+    p_version.set_defaults(func=lambda a: emit(
+        "version", {"name": "qpose", "version": VERSION}, a.json, f"qpose {VERSION}"))
+
+    p_caps = sub.add_parser("capabilities", help="machine-readable command manifest")
+    p_caps.add_argument("--json", action="store_true")
+    p_caps.set_defaults(func=lambda a: _cmd_capabilities(a))
+
+    p_doctor = sub.add_parser("doctor", help="read-only environment self-check")
+    p_doctor.add_argument("--json", action="store_true")
+    p_doctor.set_defaults(func=lambda a: delegate("doctor", "doctor.py", [], a.json,
+                                                  json_passthrough=True))
+
+    # pose
+    p_pose = sub.add_parser("pose", help="bundled VNCCS 3D poses")
+    pose_sub = p_pose.add_subparsers(dest="pose_cmd", required=True)
+
+    p_pose_list = pose_sub.add_parser("list", help="list / search poses")
+    p_pose_list.add_argument("--query")
+    p_pose_list.add_argument("--limit", type=int, default=0)
+    p_pose_list.add_argument("--json", action="store_true")
+    p_pose_list.set_defaults(func=cmd_pose_list)
+
+    p_pose_show = pose_sub.add_parser("show", help="show one pose")
+    p_pose_show.add_argument("id")
+    p_pose_show.add_argument("--full", action="store_true")
+    p_pose_show.add_argument("--json", action="store_true")
+    p_pose_show.set_defaults(func=cmd_pose_show)
+
+    p_pose_view = pose_sub.add_parser("view", help="open the 3D viewer")
+    p_pose_view.add_argument("id", nargs="?")
+    p_pose_view.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_pose_view.add_argument("--url-only", action="store_true")
+    p_pose_view.add_argument("--no-open", action="store_true")
+    p_pose_view.set_defaults(func=cmd_pose_view)
+
+    # gallery
+    p_gallery = sub.add_parser("gallery", help="online pose atlas (288 groups / 1,439 renders)")
+    gallery_sub = p_gallery.add_subparsers(dest="gallery_cmd", required=True)
+
+    p_g_stats = gallery_sub.add_parser("stats")
+    p_g_stats.add_argument("--json", action="store_true")
+    p_g_stats.set_defaults(func=cmd_gallery)
+
+    p_g_list = gallery_sub.add_parser("list")
+    for flag in ("family", "category", "angle", "query", "group"):
+        p_g_list.add_argument(f"--{flag}")
+    p_g_list.add_argument("--limit", type=int, default=0)
+    p_g_list.add_argument("--json", action="store_true")
+    p_g_list.set_defaults(func=cmd_gallery)
+
+    p_g_fetch = gallery_sub.add_parser("fetch")
+    for flag in ("family", "category", "angle", "query", "group"):
+        p_g_fetch.add_argument(f"--{flag}")
+    p_g_fetch.add_argument("--id", nargs="+")
+    p_g_fetch.add_argument("--all", action="store_true")
+    p_g_fetch.add_argument("--depth", action="store_true")
+    p_g_fetch.add_argument("--dest")
+    p_g_fetch.add_argument("--force", action="store_true")
+    p_g_fetch.add_argument("--dry-run", action="store_true")
+    p_g_fetch.add_argument("--json", action="store_true")
+    p_g_fetch.set_defaults(func=cmd_gallery)
+
+    p_g_sync = gallery_sub.add_parser("sync")
+    p_g_sync.add_argument("--url")
+    p_g_sync.add_argument("--json", action="store_true")
+    p_g_sync.set_defaults(func=cmd_gallery)
+
+    # ref
+    p_ref = sub.add_parser("ref", help="12-collection character reference library")
+    ref_sub = p_ref.add_subparsers(dest="ref_cmd", required=True)
+
+    p_r_collections = ref_sub.add_parser("collections")
+    p_r_collections.add_argument("--json", action="store_true")
+    p_r_collections.set_defaults(func=cmd_ref)
+
+    p_r_stats = ref_sub.add_parser("stats")
+    p_r_stats.add_argument("--json", action="store_true")
+    p_r_stats.set_defaults(func=cmd_ref)
+
+    p_r_list = ref_sub.add_parser("list")
+    p_r_list.add_argument("--collection", required=True)
+    for flag in ("query", "category", "line", "angle", "group"):
+        p_r_list.add_argument(f"--{flag}")
+    p_r_list.add_argument("--id", nargs="+")
+    p_r_list.add_argument("--limit", type=int, default=0)
+    p_r_list.add_argument("--json", action="store_true")
+    p_r_list.set_defaults(func=cmd_ref)
+
+    p_r_fetch = ref_sub.add_parser("fetch")
+    p_r_fetch.add_argument("--collection", required=True)
+    for flag in ("query", "category", "line", "angle", "group"):
+        p_r_fetch.add_argument(f"--{flag}")
+    p_r_fetch.add_argument("--id", nargs="+")
+    p_r_fetch.add_argument("--all", action="store_true")
+    p_r_fetch.add_argument("--depth", action="store_true")
+    p_r_fetch.add_argument("--variant", choices=["original", "thumb"])
+    p_r_fetch.add_argument("--dest")
+    p_r_fetch.add_argument("--force", action="store_true")
+    p_r_fetch.add_argument("--dry-run", action="store_true")
+    p_r_fetch.add_argument("--json", action="store_true")
+    p_r_fetch.set_defaults(func=cmd_ref)
+
+    p_r_sync = ref_sub.add_parser("sync")
+    p_r_sync.add_argument("--collection")
+    p_r_sync.add_argument("--json", action="store_true")
+    p_r_sync.set_defaults(func=cmd_ref)
+
+    # generate
+    p_gen = sub.add_parser("generate", help="run a generation route")
+    gen_sub = p_gen.add_subparsers(dest="gen_cmd", required=True)
+
+    p_t2i = gen_sub.add_parser("t2i", help="route ①: text to image + NSFW LoRA")
+    _add_common_generate(p_t2i)
+    p_t2i.set_defaults(func=cmd_generate_t2i)
+
+    p_edit = gen_sub.add_parser("edit", help="route ②: edit an existing image")
+    _add_common_generate(p_edit)
+    p_edit.add_argument("--input", required=True)
+    p_edit.add_argument("--denoise", type=float, default=1.0)
+    p_edit.set_defaults(func=cmd_generate_edit)
+
+    p_transfer = gen_sub.add_parser("transfer", help="route ③: pose transfer from a 3D doll")
+    p_transfer.add_argument("--char", required=True)
+    p_transfer.add_argument("--pose-ref")
+    p_transfer.add_argument("--gallery-pose")
+    p_transfer.add_argument("--out", required=True)
+    p_transfer.add_argument("--name")
+    p_transfer.add_argument("--prompt")
+    p_transfer.add_argument("--negative", default="")
+    p_transfer.add_argument("--seed", type=int, default=424242)
+    p_transfer.add_argument("--steps", type=int, default=25)
+    p_transfer.add_argument("--cfg", type=float, default=1.0)
+    p_transfer.add_argument("--sampler", default="euler")
+    p_transfer.add_argument("--scheduler", default="simple")
+    p_transfer.add_argument("--resolution", type=int, default=1024)
+    p_transfer.add_argument("--lora", default="VNCCS_QI2_PoseStudioV1.1.safetensors")
+    p_transfer.add_argument("--lora-strength", type=float, default=1.0)
+    p_transfer.add_argument("--json", action="store_true")
+    p_transfer.set_defaults(func=cmd_generate_transfer)
+
+    # serve
+    p_serve = sub.add_parser("serve", help="static server for the 3D viewer / picker")
+    p_serve.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_serve.add_argument("--bind", default="127.0.0.1")
+    p_serve.set_defaults(func=cmd_serve)
+
+    return parser
+
+
+def _cmd_capabilities(args) -> int:
+    if args.json:
+        return emit("capabilities", CAPABILITIES, True)
+    print(f"qpose {VERSION} — {CAPABILITIES['description']}")
+    print()
+    for name, meta in CAPABILITIES["commands"].items():
+        print(f"{name:<20} {meta['usage']}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        return 130
+    except Exception as exc:  # keep the agent contract even on unexpected errors
+        return fail(getattr(args, "command", "qpose"), str(exc),
+                    getattr(args, "json", False))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
