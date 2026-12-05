@@ -328,6 +328,10 @@ python3 scripts/reference_library.py fetch --collection scene --id E001 --varian
   extra references with a model/workflow that accepts multiple images.
 - Cache: `reference_library/cache/<collection>/`; pose/depth reuse
   `pose_library/gallery_poses/`. Nothing is committed.
+- Local picker (optional): `python3 -m http.server 8787` at the repo root,
+  then open `http://localhost:8787/reference_library/web/`. It reads the same
+  catalogs, shows angles/prompts, copies fetch/route commands and builds a
+  recipe tray; no build step, no backend.
 - Licensing differs per collection — poses/outfits © ギア (non-commercial),
   portraits CC0, hair CharaDB, expressions WaveSpeed / ICT, scenes etc. CC0.
   See `reference_library/README.md`.

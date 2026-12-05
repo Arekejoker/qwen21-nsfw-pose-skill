@@ -88,6 +88,7 @@ python3 scripts/reference_library.py fetch --collection scene --id E001 --varian
 
 - Pose / depth reuse the `pose_library/gallery_poses/` cache; the other 10 collections cache under `reference_library/cache/` (git-ignored).
 - `--variant original` (default) is the full render (≈0.1–2 MB each); `--variant thumb` downloads a 3–12 KB thumbnail for browsing.
+- **Local picker (optional):** run `python3 -m http.server 8787` at the repo root and open `http://localhost:8787/reference_library/web/` — 12-library filters, angles, copyable commands and a recipe tray, no build step.
 - Licensing differs per collection: poses/outfits © ギア (non-commercial), portraits CC0, hair CharaDB, expressions WaveSpeed / ICT, scenes etc. CC0 — see `reference_library/README.md`.
 
 ---
@@ -176,7 +177,7 @@ Full rules and evidence: `SKILL.md`.
 ├── references/         # showcase images (L0/L1/L2 seaside set) + default character image
 ├── downloads/samples/  # author originals + author metadata + original workflow JSON
 ├── pose_library/       # 55 hand-picked VNCCS poses + gallery_poses/ (1,439-entry atlas catalog, renders downloaded on demand)
-└── reference_library/  # 12-collection PoseWear catalogs (5,703 entries) + on-demand image cache
+└── reference_library/  # 12-collection catalogs (5,703 entries) + web/ local picker + on-demand image cache
 ```
 
 ## Notes
