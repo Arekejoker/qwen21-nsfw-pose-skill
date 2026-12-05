@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>姿势 3D 查看器 · Qwen 角色参考台</title>
+<style>
+  :root {
+    --bg: #0a0c11;
+    --panel: #10141c;
+    --line: rgba(255, 255, 255, .08);
+    --text: #e8edf4;
+    --muted: #8b96a8;
+    --accent: #7dd3fc;
+    --accent-dim: rgba(125, 211, 252, .12);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+  }
+  aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .side-head {
+    padding: 18px 16px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .side-head h1 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    letter-spacing: .02em;
+  }
+  .side-head p {
+    margin: 0 0 12px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  #search {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .04);
+    color: var(--text);
+    font: inherit;
+    outline: none;
+  }
+  #search:focus { border-color: rgba(125, 211, 252, .5); }
+  #poseList {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .pose-item {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+  }
+  .pose-item:hover { background: rgba(255, 255, 255, .05); }
+  .pose-item.active {
+    background: var(--accent-dim);
+    border-color: rgba(125, 211, 252, .35);
+  }
+  .pose-item img {
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 6px;
+    background: #1a2030;
+  }
+  .pose-item span {
+    font-size: 12.5px;
+    color: #cdd6e3;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  main { position: relative; min-width: 0; min-height: 0; }
+  #view { display: block; width: 100%; height: 100%; }
+  #hud {
+    position: absolute;
+    left: 20px;
+    top: 18px;
+    pointer-events: none;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, .9);
+  }
+  #poseTitle { font-size: 18px; font-weight: 600; }
+  #status { margin-top: 4px; color: var(--muted); font-size: 12.5px; }
+  #hint {
+    position: absolute;
+    left: 20px;
+    bottom: 16px;
+    color: var(--muted);
+    font-size: 12px;
+    pointer-events: none;
+  }
+  #loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgba(10, 12, 17, .72);
+    backdrop-filter: blur(6px);
+    font-size: 13px;
+    color: var(--muted);
+    transition: opacity .25s ease;
+  }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 44vh 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    .side-head { padding: 12px 12px 8px; }
+  }
+</style>
+</head>
+<body>
+  <aside>
+    <div class="side-head">
+      <h1>姿势 3D 查看器</h1>
+      <p>VNCCS 姿势库 · 拖动旋转 / 滚轮缩放</p>
+      <input id="search" type="search" placeholder="搜索姿势…" autocomplete="off">
+    </div>
+    <div id="poseList" role="listbox" aria-label="姿势列表"></div>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+    <div id="hud">
+      <div id="poseTitle">加载中…</div>
+      <div id="status"></div>
+    </div>
+    <div id="hint">左键旋转 · 滚轮缩放 · 右键平移</div>
+    <div id="loading">正在初始化 3D 引擎…</div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

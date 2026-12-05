@@ -153,6 +153,11 @@ for relative in (
     "reference_library/web/app.js",
     "reference_library/web/style.css",
     "reference_library/web/README.md",
+    "studio/README.md",
+    "studio/pose3d/index.html",
+    "studio/pose3d/app.js",
+    "studio/pose3d/catalog.json",
+    "studio/pose3d/pose_studio/assets/pose_studio_makehuman.v2.bin.gz",
 ):
     check((ROOT / relative).is_file(), f"missing required package file: {relative}")
 
