@@ -16,7 +16,9 @@ The heavy lifting stays in ``scripts/``; this file is the stable public contract
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import mimetypes
 import sys
 import webbrowser
 from pathlib import Path
@@ -543,6 +545,15 @@ const sel = document.getElementById('sel');
 const open = document.getElementById('open');
 let current = null;
 
+function applySelection(p, button) {
+  current = p;
+  const active = grid.querySelector('.pose.active');
+  if (active) active.classList.remove('active');
+  if (button) button.classList.add('active');
+  sel.textContent = '已选：' + p.name;
+  open.href = VIEWER + '/studio/pose3d/?pose=' + encodeURIComponent(p.id);
+}
+
 function render() {
   const q = search.value.trim().toLowerCase();
   grid.replaceChildren();
@@ -560,12 +571,11 @@ function render() {
     const label = document.createElement('span');
     label.textContent = p.name;
     button.append(img, label);
-    button.addEventListener('click', () => { current = p; render(); });
+    button.addEventListener('click', () => applySelection(p, button));
     grid.appendChild(button);
   }
   if (current) {
-    sel.textContent = '已选：' + current.name;
-    open.href = VIEWER + '/studio/pose3d/?pose=' + encodeURIComponent(current.id);
+    applySelection(current, grid.querySelector('.pose.active'));
   } else {
     sel.textContent = '点一个姿势';
   }
@@ -579,6 +589,11 @@ render();
 """
 
 
+def _script_json(value) -> str:
+    """JSON for an inline <script> block; '<' must not close the element."""
+    return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
+
+
 def _card_items(items: list[dict]) -> list[dict]:
     from urllib.parse import unquote
 
@@ -588,7 +603,15 @@ def _card_items(items: list[dict]) -> list[dict]:
         if not preview:
             continue
         path = (VIEWER_DIR / unquote(preview)).resolve()
-        rows.append({"id": item["id"], "name": item["name"], "preview": str(path)})
+        if not path.is_file():
+            raise FileNotFoundError(f"pose preview missing: {path}")
+        mime = mimetypes.guess_type(path.name)[0] or "image/webp"
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        rows.append({
+            "id": item["id"],
+            "name": item["name"],
+            "preview": f"data:{mime};base64,{encoded}",
+        })
     return rows
 
 
@@ -603,8 +626,8 @@ def cmd_card(args) -> int:
     if not rows:
         return fail("card", "no poses matched", args.json)
     html = (_CARD_TEMPLATE
-            .replace("__DATA__", json.dumps(rows, ensure_ascii=False))
-            .replace("__VIEWER__", json.dumps(args.viewer_base.rstrip("/")))
+            .replace("__DATA__", _script_json(rows))
+            .replace("__VIEWER__", _script_json(args.viewer_base.rstrip("/")))
             .replace("__COUNT__", str(len(rows))))
     out = Path(args.out) if args.out else VIEWER_DIR / "card.html"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -640,6 +663,13 @@ def cmd_serve(args) -> int:
 # ---------------------------------------------------------------------------
 # parser
 # ---------------------------------------------------------------------------
+
+def _non_negative_int(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return value
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -798,7 +828,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_card.add_argument("--viewer-base", default="http://127.0.0.1:8787",
                         help="base URL of the running viewer server")
     p_card.add_argument("--query")
-    p_card.add_argument("--limit", type=int, default=0)
+    p_card.add_argument("--limit", type=_non_negative_int, default=0)
     p_card.add_argument("--json", action="store_true")
     p_card.set_defaults(func=cmd_card)
 
