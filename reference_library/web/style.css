@@ -139,21 +139,6 @@ main { padding: 18px 22px 0; }
 }
 .count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
 
-.blur-notice {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin: 0 0 14px;
-  padding: 9px 12px;
-  border: 1px solid rgba(125, 211, 252, .22);
-  background: rgba(125, 211, 252, .06);
-  border-radius: 10px;
-  color: #bae6fd;
-  font-size: 12px;
-}
-.blur-notice .small { margin-left: auto; }
-
 .notice {
   margin: 0 0 14px;
   padding: 12px 14px;
