@@ -4,7 +4,10 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
-## [Unreleased]
+## [1.3.0] — 2026-12-05
+
+Since 1.2.0: an agent-first CLI, a 3D pose viewer, a self-contained side-panel card,
+a local reference picker, and an optional hires refine pass. No breaking changes.
 
 ### Added
 
@@ -14,9 +17,10 @@ documented, reproducible states of the scripts + docs rather than an API contrac
   `pose` / `gallery` / `ref` / `generate` wrap the existing scripts. Also adds
   `--json` to `gallery stats` and `ref collections|stats`, and makes the 3D
   viewer accept `?pose=<id>` deep links.
-- **`qpose card`** — generates a self-contained HTML card (2D pose thumbnails,
-  search, select, 3D deep link) for agent side panels such as T3 Code's inline
-  HTML renderer. No external assets beyond the local preview files.
+- **`qpose card`** — generates a single self-contained HTML card (2D pose
+  thumbnails, search, select, 3D deep link) for agent side panels such as T3
+  Code's inline HTML renderer. All 55 previews are embedded as `data:` URLs, so
+  the file works from any host, including a remote side panel.
 - **3D pose viewer** — `studio/pose3d/` renders the 55 bundled VNCCS poses with a
   MakeHuman mannequin (three.js, MIT/CC0 assets): orbit, zoom, pan, pose search,
   and a pose list with previews. Zero build, no backend; linked from the picker.
@@ -25,6 +29,16 @@ documented, reproducible states of the scripts + docs rather than an API contrac
   and route-③ commands, a recipe tray. Images show directly by default with an
 optional hide toggle. Run it with
   `python3 -m http.server 8787` and open `/reference_library/web/`.
+- **`qwen_pose_test.py --refine`** — optional hires pass: 2× lanczos upscale of the
+  decoded image, re-encode, then a low-denoise `KSampler` at the larger size
+  (`--refine-scale` 2.0, `--refine-denoise` 0.35, `--refine-steps` 25). Off by
+  default; the main seed is reused for reproducibility.
+
+### Fixed
+
+- `qpose card` keyboard selection no longer rebuilds the grid, so focus stays on
+  the clicked thumbnail; negative `--limit` is rejected instead of being treated
+  as a Python slice index.
 
 ## [1.2.0] — 2026-12-05
 
