@@ -94,7 +94,7 @@ python3 scripts/reference_library.py fetch --collection scene --id E001 --varian
 - 默认下原图（生成用，约 0.1–2 MB/张）；`--variant thumb` 只下缩略图（约 3–12 KB/张）。
 - **本地选图台（可选）**：在仓库根目录 `python3 -m http.server 8787`，打开 `http://localhost:8787/reference_library/web/`；12 库筛选、多视角、复制命令和配方托盘，零构建。
 - **3D 姿势查看器（可选）**：同一个服务器下打开 `http://localhost:8787/studio/pose3d/`；55 个 VNCCS 姿势可 3D 旋转、缩放、搜索，可旋转/检查关节与机位，零构建、无后端。
-- **统一 CLI（`qpose`）**：`python3 qpose.py capabilities --json` 列出全部命令；`pose` / `gallery` / `ref` / `generate` 全部支持 `--json`，任何 agent 可直接调用；`qpose serve` 同时提供 3D 查看器和选图台。
+- **统一 CLI（`qpose`）**：`python3 qpose.py capabilities --json` 列出全部命令；`pose` / `gallery` / `ref` / `generate` 全部支持 `--json`，任何 agent 可直接调用；`qpose serve` 同时提供 3D 查看器和选图台；`qpose card` 生成可内联到 agent 侧栏的 2D 姿势选择卡片。
 - 授权按库区分：姿势 / 服装 © ギア（非商业），人像 CC0，发型 CharaDB，表情 WaveSpeed / ICT，场景等 CC0；详见 `reference_library/README.md`。
 
 ---

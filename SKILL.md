@@ -49,6 +49,7 @@ python3 qpose.py ref collections --json
 python3 qpose.py ref list --collection costume --query 连衣裙 --json
 python3 qpose.py ref fetch --collection scene --id E001 --variant thumb --json
 
+python3 qpose.py card --viewer-base http://127.0.0.1:8787 --json   # 2D side-panel HTML
 python3 qpose.py generate t2i --name test --prompt "..." --out outputs/test.png --json
 python3 qpose.py generate transfer --char references/src_standing.png \
   --gallery-pose full_sexy_P001_front --out outputs/pose.png --json
