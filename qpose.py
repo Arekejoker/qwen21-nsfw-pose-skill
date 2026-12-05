@@ -29,7 +29,9 @@ ROOT = Path(__file__).resolve().parent
 SCRIPTS = ROOT / "scripts"
 VIEWER_DIR = ROOT / "studio" / "pose3d"
 POSE_CATALOG = VIEWER_DIR / "catalog.json"
-VERSION = "0.1.0"
+# Package version — same value as the top CHANGELOG entry and the git tag.
+# Bump it in the release commit; scripts/validate_package.py enforces the match.
+VERSION = "1.3.1"
 DEFAULT_PORT = 8787
 
 
