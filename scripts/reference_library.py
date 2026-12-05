@@ -258,6 +258,14 @@ def _totals(items: list[dict]) -> tuple[int, int]:
 
 
 def cmd_collections(args: argparse.Namespace) -> int:
+    if args.json:
+        rows = []
+        for name, meta in COLLECTIONS.items():
+            items = _load_collection(name)
+            groups, images = _totals(items)
+            rows.append({"id": name, "label": meta["label"], "items": groups, "images": images})
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+        return 0
     print(f"{'id':<10} {'library':<14} {'items':>6} {'images':>7}")
     for name, meta in COLLECTIONS.items():
         items = _load_collection(name)
@@ -267,9 +275,8 @@ def cmd_collections(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
-    print(f"catalog root : {CATALOG_DIR}")
-    print(f"cache root   : {CACHE_DIR}")
     total_items = total_images = 0
+    rows = []
     for name, meta in COLLECTIONS.items():
         items = _load_collection(name)
         groups, images = _totals(items)
@@ -277,9 +284,25 @@ def cmd_stats(args: argparse.Namespace) -> int:
         total_images += images
         files = _cached_files(name)
         size = sum(path.stat().st_size for path in files)
+        rows.append({
+            "id": name, "label": meta["label"], "items": groups, "images": images,
+            "cached_files": len(files), "cached_bytes": size,
+        })
+    if args.json:
+        print(json.dumps({
+            "catalog_root": str(CATALOG_DIR),
+            "cache_root": str(CACHE_DIR),
+            "collections": rows,
+            "total_items": total_items,
+            "total_images": total_images,
+        }, ensure_ascii=False, indent=1))
+        return 0
+    print(f"catalog root : {CATALOG_DIR}")
+    print(f"cache root   : {CACHE_DIR}")
+    for row in rows:
         print(
-            f"{name:<10} {meta['label']:<10} {groups:>5} items / {images:>5} images  "
-            f"cached {len(files):>4} ({size / 1e6:.1f} MB)"
+            f"{row['id']:<10} {row['label']:<10} {row['items']:>5} items / {row['images']:>5} images  "
+            f"cached {row['cached_files']:>4} ({row['cached_bytes'] / 1e6:.1f} MB)"
         )
     print(
         f"total        {total_items} catalog entries / {total_images} image references; "
@@ -545,9 +568,11 @@ def _parse() -> argparse.Namespace:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_collections = sub.add_parser("collections", help="list the 12 collections")
+    p_collections.add_argument("--json", action="store_true", help="machine-readable output")
     p_collections.set_defaults(func=cmd_collections)
 
     p_stats = sub.add_parser("stats", help="counts + local cache size")
+    p_stats.add_argument("--json", action="store_true", help="machine-readable output")
     p_stats.set_defaults(func=cmd_stats)
 
     p_list = sub.add_parser("list", help="search a collection")

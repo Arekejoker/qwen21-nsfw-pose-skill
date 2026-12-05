@@ -231,6 +231,22 @@ def cmd_stats(args: argparse.Namespace) -> int:
         angles[str(item.get("角度", ""))] = angles.get(str(item.get("角度", "")), 0) + 1
     images = len(list(IMAGE_DIR.glob("*.png"))) if IMAGE_DIR.is_dir() else 0
     depths = len(list(DEPTH_DIR.glob("*.webp"))) if DEPTH_DIR.is_dir() else 0
+    if args.json:
+        size = sum(path.stat().st_size for path in IMAGE_DIR.glob("*.png")) if images else 0
+        print(json.dumps({
+            "catalog": str(CATALOG_PATH),
+            "groups": len(groups),
+            "entries": len(catalog),
+            "families": families,
+            "angles": {name: angles[name] for name in ANGLES if name in angles},
+            "local": {
+                "renders": images,
+                "depth_maps": depths,
+                "bytes": size,
+                "image_dir": str(IMAGE_DIR),
+            },
+        }, ensure_ascii=False, indent=1))
+        return 0
     print(f"catalog : {CATALOG_PATH}")
     print(f"groups  : {len(groups)}")
     print(f"images  : {len(catalog)} entries")
@@ -393,6 +409,7 @@ def _parse() -> argparse.Namespace:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_stats = sub.add_parser("stats", help="show catalog and local cache statistics")
+    p_stats.add_argument("--json", action="store_true", help="machine-readable output")
     p_stats.set_defaults(func=cmd_stats)
 
     p_list = sub.add_parser("list", help="search the catalog")

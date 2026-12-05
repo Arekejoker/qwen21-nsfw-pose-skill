@@ -153,6 +153,8 @@ for relative in (
     "reference_library/web/app.js",
     "reference_library/web/style.css",
     "reference_library/web/README.md",
+    "qpose.py",
+    "bin/qpose",
     "studio/README.md",
     "studio/pose3d/index.html",
     "studio/pose3d/app.js",

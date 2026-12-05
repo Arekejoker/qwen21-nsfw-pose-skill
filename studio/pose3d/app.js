@@ -210,8 +210,13 @@ function renderList(filter = '') {
 searchEl.addEventListener('input', () => renderList(searchEl.value));
 renderList();
 
-// 默认打开第一个姿势
-const firstButton = listEl.querySelector('.pose-item');
-if (firstButton) {
-  firstButton.click();
+// 深链接：?pose=<id 或名称> 直接打开指定姿势
+const wanted = new URLSearchParams(location.search).get('pose');
+if (wanted) {
+  const index = catalog.findIndex((item) => item.id === wanted || item.name === wanted);
+  const target = index >= 0 ? listEl.children[index] : null;
+  if (target) target.click();
+} else {
+  const firstButton = listEl.querySelector('.pose-item');
+  if (firstButton) firstButton.click();
 }

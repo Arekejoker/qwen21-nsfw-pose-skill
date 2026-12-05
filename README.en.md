@@ -88,6 +88,9 @@ python3 scripts/reference_library.py fetch --collection scene --id E001 --varian
 
 - Pose / depth reuse the `pose_library/gallery_poses/` cache; the other 10 collections cache under `reference_library/cache/` (git-ignored).
 - `--variant original` (default) is the full render (≈0.1–2 MB each); `--variant thumb` downloads a 3–12 KB thumbnail for browsing.
+- **Agent CLI (`qpose`):** `python3 qpose.py capabilities --json` lists the whole
+  command surface; `pose` / `gallery` / `ref` / `generate` all support `--json`
+  for direct use by any agent. `qpose serve` also hosts the 3D viewer and picker.
 - **Local picker (optional):** run `python3 -m http.server 8787` at the repo root and open `http://localhost:8787/reference_library/web/` — 12-library filters, angles, copyable commands and a recipe tray, no build step.
 - Licensing differs per collection: poses/outfits © ギア (non-commercial), portraits CC0, hair CharaDB, expressions WaveSpeed / ICT, scenes etc. CC0 — see `reference_library/README.md`.
 

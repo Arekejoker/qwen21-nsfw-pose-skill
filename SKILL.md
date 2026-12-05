@@ -26,6 +26,38 @@ vars — see `install/setup.md` and §2. The default host for ComfyUI is
 This file is self-contained: setup, recipe, pose selection, and a first-run
 author case are all inside.
 
+## CLI — stable entry point (`qpose`)
+
+Prefer the unified CLI over calling individual scripts: it is the stable,
+agent-friendly contract. Every command supports `--json` and returns
+`{"ok": true, "command": "...", "data": ...}`; errors return
+`{"ok": false, "command": "...", "error": {"message": "..."}}`. Start with
+`capabilities` to discover the full surface.
+
+```bash
+python3 qpose.py capabilities --json       # command manifest for agents
+python3 qpose.py doctor --json             # environment self-check
+
+python3 qpose.py pose list --query crawl   # 55 bundled VNCCS 3D poses
+python3 qpose.py pose show Crawling --json
+python3 qpose.py pose view Crawling        # 3D viewer deep link (needs `qpose serve`)
+
+python3 qpose.py gallery list --query 跪 --json
+python3 qpose.py gallery fetch --id full_sexy_P001_front --json
+
+python3 qpose.py ref collections --json
+python3 qpose.py ref list --collection costume --query 连衣裙 --json
+python3 qpose.py ref fetch --collection scene --id E001 --variant thumb --json
+
+python3 qpose.py generate t2i --name test --prompt "..." --out outputs/test.png --json
+python3 qpose.py generate transfer --char references/src_standing.png \
+  --gallery-pose full_sexy_P001_front --out outputs/pose.png --json
+```
+
+The CLI delegates to `scripts/`; both interfaces stay valid. `qpose serve`
+(or any static server at the repository root) enables the 3D viewer and the
+12-library picker.
+
 ## 0. First run — follow the author's case (recommended)
 
 The fastest way to trust the pipeline is re-running the author's own sample
