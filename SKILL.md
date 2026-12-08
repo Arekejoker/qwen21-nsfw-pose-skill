@@ -30,9 +30,11 @@ author case are all inside.
 ## CLI — stable entry point (`qpose`)
 
 Prefer the unified CLI over calling individual scripts: it is the stable,
-agent-friendly contract. Every command supports `--json` and returns
+agent-friendly contract. Every `qpose` command supports `--json` and returns
 `{"ok": true, "command": "...", "data": ...}`; errors return
-`{"ok": false, "command": "...", "error": {"message": "..."}}`. Start with
+`{"ok": false, "command": "...", "error": {"message": "..."}}`. The scripts
+under `scripts/` keep their own interfaces; call them directly only when you
+need a script-level flag that `qpose` does not expose. Start with
 `capabilities` to discover the full surface.
 
 ```bash
