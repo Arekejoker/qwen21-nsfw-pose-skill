@@ -1,6 +1,7 @@
 ---
 name: qwen21-nsfw-pose
-description: Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, searching the 1,439-render online pose reference atlas, or picking portraits/outfits/scenes from the 12-collection character reference library. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference, 服装参考, 场景参考, 人像参考, character reference. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).
+description: >-
+  Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, searching the 1,439-render online pose reference atlas, or picking portraits/outfits/scenes from the 12-collection character reference library. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference, 服装参考, 场景参考, 人像参考, character reference. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).
 license: Apache-2.0
 ---
 
