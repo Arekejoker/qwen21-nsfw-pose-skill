@@ -4,6 +4,21 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
+## [1.3.2] — 2026-12-08
+
+### Fixed
+
+- **SKILL.md frontmatter** — the unquoted `description` contained `Triggers: `,
+  which YAML reads as a mapping separator, so `skills add` reported
+  “No valid skills found”. It is now a folded block scalar with the same text
+  (#18, thanks @yanickxia).
+- **CLI docs** — the JSON contract now explicitly applies to every `qpose`
+  command; the `scripts/*.py` entry points keep their own interfaces (#19).
+
+### Changed
+
+- `qpose version` / `qpose --version` report `1.3.2`.
+
 ## [1.3.1] — 2026-12-05
 
 ### Changed

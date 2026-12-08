@@ -31,7 +31,7 @@ VIEWER_DIR = ROOT / "studio" / "pose3d"
 POSE_CATALOG = VIEWER_DIR / "catalog.json"
 # Package version — same value as the top CHANGELOG entry and the git tag.
 # Bump it in the release commit; scripts/validate_package.py enforces the match.
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 DEFAULT_PORT = 8787
 
 
