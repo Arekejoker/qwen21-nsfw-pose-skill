@@ -67,6 +67,31 @@ The CLI delegates to `scripts/`; both interfaces stay valid. `qpose serve`
 follows `--viewer-base` / `QPOSE_VIEWER_BASE`, so a remote side panel needs
 a reachable base and a matching `qpose serve --bind` interface.
 
+## Workbench — 3D selection + shared state (`qpose serve`)
+
+`python3 qpose.py serve --port 8787` serves the 3D workbench at `/studio/pose3d/`,
+the reference picker at `/reference_library/web/`, and a small state API backed by
+`studio/pose3d/state.json`. Any agent or tool can read the file or `GET /api/state`;
+nothing in the workbench depends on a particular chat host.
+
+- `GET /api/state` → `{pose, poseImage, character, outfit, scene, seed, prompt, result}`
+- `POST /api/state` → merge `pose / character / outfit / scene / seed / prompt / result`
+- `POST /api/pose-image` → save a 3D capture (`data:image/png;base64,...`) under `outputs/workbench/`
+- `qpose card --viewer-base <url>` is an optional inline-HTML adapter; its selection
+  POSTs to the same state API when reachable, and falls back to the 3D link when not.
+
+When the user says “用这个生成 / 换这身衣服”, read the state first (file or `GET /api/state`):
+
+1. `pose.source == "bundled"` and `poseImage` set → use `--pose-ref <poseImage>`.
+   If `poseImage` is missing, ask them to click “生成姿势参考图” in the 3D workbench.
+2. `pose.source == "gallery"` → use `--gallery-pose <pose.id>`.
+3. `character` → `qpose ref fetch --collection <collection> --id <id> --variant original --json`
+   to get a local path, then use `--char <path>`.
+4. `outfit.prompt` / `scene.prompt` → append to `--prompt`; `seed` → `--seed`.
+5. Run `qpose generate transfer --char ... (--pose-ref ... | --gallery-pose ...) --out outputs/workbench/result-<ts>.png --json`.
+6. POST `{"result": "outputs/workbench/result-<ts>.png"}` to `/api/state` so the
+   workbench inspector shows the result.
+
 ## 0. First run — follow the author's case (recommended)
 
 The fastest way to trust the pipeline is re-running the author's own sample

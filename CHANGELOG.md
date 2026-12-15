@@ -4,6 +4,41 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
+## [1.4.0] — 2026-12-15
+
+### Added
+
+- **Workbench state** — `qpose serve` exposes `GET/POST /api/state` and
+  `POST /api/pose-image`, backed by `studio/pose3d/state.json` (git-ignored).
+  Any agent or tool can read/write the file or use the HTTP API; the state
+  covers `pose`, `poseImage`, `character`, `outfit`, `scene`, `seed`, `prompt`
+  and `result`. The remote side-panel hint via `QPOSE_VIEWER_BASE` remains.
+- **3D workbench inspector** — `studio/pose3d/` adds a right-hand selection
+  panel (pose reference capture, character/outfit/scene slots, seed, result),
+  polls the state, auto-switches poses chosen from the card or picker, and
+  adds mobile touch hints. The 768×1024 pose capture uses the existing
+  `PoseViewerCore.capture` and saves under `outputs/workbench/`.
+- **Reference picker actions** — pose / portrait / costume / scene entries can
+  be used directly as pose / character / outfit / scene from the modal; they
+  write the workbench state. Existing copy commands and recipe tray stay.
+- **Card state sync** — `qpose card` selection POSTs to `/api/state` when
+  `qpose serve` is reachable; failures fall back to the 3D link without
+  blocking it. The card does not sync on mount, so it won't overwrite the
+  current workbench pose.
+- **Agent workbench contract** — `SKILL.md` documents reading the state for
+  “用这个生成 / 换这身衣服”: poseImage or gallery pose, character fetch,
+  outfit/scene prompts, seed, result write-back. `capabilities` lists the
+  workbench endpoints.
+
+### Fixed
+
+- Reference picker footer now matches the actual default-direct-display
+  behavior; removed the stale “18+ 内容默认模糊” copy.
+
+### Changed
+
+- `qpose version` / `qpose --version` report `1.4.0`.
+
 ## [1.3.4] — 2026-12-15
 
 ### Removed

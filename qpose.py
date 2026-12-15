@@ -18,14 +18,17 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.server
 import json
 import mimetypes
 import os
 import re
 import sys
+import threading
 import webbrowser
+from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent
@@ -34,8 +37,11 @@ VIEWER_DIR = ROOT / "studio" / "pose3d"
 POSE_CATALOG = VIEWER_DIR / "catalog.json"
 # Package version — same value as the top CHANGELOG entry and the git tag.
 # Bump it in the release commit; scripts/validate_package.py enforces the match.
-VERSION = "1.3.4"
+VERSION = "1.4.0"
 DEFAULT_PORT = 8787
+WORKBENCH_STATE = VIEWER_DIR / "state.json"
+WORKBENCH_OUTPUT = ROOT / "outputs" / "workbench"
+STATE_LOCK = threading.Lock()
 
 
 # ---------------------------------------------------------------------------
@@ -183,12 +189,19 @@ CAPABILITIES = {
         },
         "serve": {
             "usage": "qpose serve [--port 8787] [--bind 127.0.0.1]",
-            "description": "static server for the 3D viewer / picker",
+            "description": "static server + workbench state API for /studio/pose3d/ and /reference_library/web/",
         },
         "card": {
             "usage": "qpose card [--out FILE] [--viewer-base URL] [--query Q] [--limit N] [--json]",
             "description": "self-contained HTML card for agent side panels (2D thumbnails + 3D deep link)",
         },
+    },
+    "workbench": {
+        "state_file": "studio/pose3d/state.json",
+        "api": "GET/POST /api/state and POST /api/pose-image while qpose serve runs",
+        "viewer": "/studio/pose3d/",
+        "picker": "/reference_library/web/",
+        "state_keys": ["pose", "poseImage", "character", "outfit", "scene", "seed", "prompt", "result"],
     },
     "environment": {
         "COMFYUI_URL": "default http://127.0.0.1:8188",
@@ -570,14 +583,27 @@ const search = document.getElementById('search');
 const sel = document.getElementById('sel');
 const open = document.getElementById('open');
 let current = null;
+let syncSeq = 0;
 
-function applySelection(p, button) {
+function applySelection(p, button, sync = true) {
   current = p;
   const active = grid.querySelector('.pose.active');
   if (active) active.classList.remove('active');
   if (button) button.classList.add('active');
   sel.textContent = '已选：' + p.name;
   open.href = VIEWER + '/studio/pose3d/?pose=' + encodeURIComponent(p.id);
+  if (!sync) return;
+  const seq = ++syncSeq;
+  fetch(VIEWER + '/api/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pose: { id: p.id, name: p.name, source: 'bundled' } }),
+  }).then((response) => {
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (seq === syncSeq && current === p) sel.textContent = '已选：' + p.name + ' · 已同步';
+  }).catch(() => {
+    if (seq === syncSeq && current === p) sel.textContent = '已选：' + p.name + '（同步失败，需 qpose serve）';
+  });
 }
 
 function render() {
@@ -597,11 +623,11 @@ function render() {
     const label = document.createElement('span');
     label.textContent = p.name;
     button.append(img, label);
-    button.addEventListener('click', () => applySelection(p, button));
+    button.addEventListener('click', () => applySelection(p, button, true));
     grid.appendChild(button);
   }
   if (current) {
-    applySelection(current, grid.querySelector('.pose.active'));
+    applySelection(current, grid.querySelector('.pose.active'), false);
   } else {
     sel.textContent = '点一个姿势';
   }
@@ -682,16 +708,167 @@ def cmd_card(args) -> int:
 # serve
 # ---------------------------------------------------------------------------
 
-def cmd_serve(args) -> int:
-    import functools
-    import http.server
+def _default_workbench_state() -> dict:
+    return {
+        "version": 1,
+        "updatedAt": None,
+        "pose": None,
+        "poseImage": None,
+        "character": None,
+        "outfit": None,
+        "scene": None,
+        "seed": 424242,
+        "prompt": "",
+        "result": None,
+    }
 
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
+
+def _read_workbench_state() -> dict:
+    state = _default_workbench_state()
+    if not WORKBENCH_STATE.is_file():
+        return state
     try:
-        with http.server.ThreadingHTTPServer((args.bind, args.port), handler) as httpd:
+        data = json.loads(WORKBENCH_STATE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return state
+    if isinstance(data, dict):
+        for key in ("updatedAt", "pose", "poseImage", "character", "outfit", "scene",
+                    "seed", "prompt", "result"):
+            if key in data:
+                state[key] = data[key]
+    return state
+
+
+def _load_workbench_state() -> dict:
+    with STATE_LOCK:
+        return _read_workbench_state()
+
+
+def _write_workbench_state_locked(state: dict) -> dict:
+    state["updatedAt"] = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    WORKBENCH_STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = WORKBENCH_STATE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(WORKBENCH_STATE)
+    return state
+
+
+def _merge_workbench_state(patch: dict) -> dict:
+    with STATE_LOCK:
+        state = _read_workbench_state()
+        if "pose" in patch:
+            raw = patch.get("pose")
+            new_pose = None
+            if isinstance(raw, dict) and raw.get("id"):
+                new_pose = {key: raw.get(key) for key in ("id", "name", "source")
+                            if raw.get(key) is not None}
+            old_pose = state.get("pose") if isinstance(state.get("pose"), dict) else {}
+            if ((new_pose or {}).get("id") != old_pose.get("id")
+                    or (new_pose or {}).get("source") != old_pose.get("source")):
+                state["poseImage"] = None
+            state["pose"] = new_pose
+        for key in ("character", "outfit", "scene"):
+            if key in patch:
+                value = patch.get(key)
+                state[key] = value if isinstance(value, dict) and value.get("id") else None
+        if "seed" in patch:
+            try:
+                state["seed"] = max(0, int(patch["seed"]))
+            except (TypeError, ValueError):
+                pass
+        if "prompt" in patch:
+            state["prompt"] = "" if patch["prompt"] is None else str(patch["prompt"])
+        if "result" in patch:
+            state["result"] = str(patch["result"]) if patch["result"] else None
+        return _write_workbench_state_locked(state)
+
+
+def _save_pose_image(payload: dict) -> dict:
+    pose_id = str(payload.get("poseId") or "").strip()
+    data_url = payload.get("dataUrl")
+    prefix = "data:image/png;base64,"
+    if not pose_id or not isinstance(data_url, str) or not data_url.startswith(prefix):
+        raise ValueError("poseId and PNG dataUrl are required")
+    if len(data_url) > 12 * 1024 * 1024:
+        raise ValueError("image too large")
+    try:
+        raw = base64.b64decode(data_url[len(prefix):], validate=True)
+    except Exception:
+        raise ValueError("invalid base64 image") from None
+    if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("not a PNG image")
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError("image too large")
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", pose_id).strip("-")[:80] or "pose"
+    out = WORKBENCH_OUTPUT / f"pose-{safe}.png"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(raw)
+    relative = str(out.relative_to(ROOT))
+    with STATE_LOCK:
+        state = _read_workbench_state()
+        state["poseImage"] = relative
+        return _write_workbench_state_locked(state)
+
+
+class _WorkbenchHandler(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def _json(self, payload: dict, status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
+
+    def do_GET(self) -> None:
+        if urlsplit(self.path).path == "/api/state":
+            return self._json(_load_workbench_state())
+        return super().do_GET()
+
+    def do_POST(self) -> None:
+        path = urlsplit(self.path).path
+        if path not in ("/api/state", "/api/pose-image"):
+            return self._json({"ok": False, "error": "not found"}, 404)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > 12 * 1024 * 1024:
+            return self._json({"ok": False, "error": "body too large or empty"}, 413)
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return self._json({"ok": False, "error": "invalid JSON"}, 400)
+        if not isinstance(payload, dict):
+            return self._json({"ok": False, "error": "JSON object expected"}, 400)
+        try:
+            state = (_merge_workbench_state(payload) if path == "/api/state"
+                     else _save_pose_image(payload))
+        except ValueError as exc:
+            return self._json({"ok": False, "error": str(exc)}, 400)
+        except OSError as exc:
+            return self._json({"ok": False, "error": str(exc)}, 500)
+        return self._json({"ok": True, "state": state})
+
+
+def cmd_serve(args) -> int:
+    try:
+        with http.server.ThreadingHTTPServer((args.bind, args.port), _WorkbenchHandler) as httpd:
             port = httpd.server_address[1]
             print(f"qpose serve: http://{args.bind}:{port}/studio/pose3d/", flush=True)
             print(f"             http://{args.bind}:{port}/reference_library/web/", flush=True)
+            print(f"             http://{args.bind}:{port}/api/state", flush=True)
             httpd.serve_forever()
     except KeyboardInterrupt:
         return 0

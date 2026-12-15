@@ -283,6 +283,38 @@ function routeCommand(item, angle) {
   return `python3 scripts/run_pose_transfer.py --char references/src_standing.png \\\n  --gallery-pose ${angle.id} --out outputs/pose_${safe}.png`;
 }
 
+function slotForItem(item) {
+  if (item.collection === 'pose') return { key: 'pose', label: '用作姿势' };
+  if (item.collection === 'portrait') return { key: 'character', label: '用作角色' };
+  if (['costume', 'anime', 'dynasty'].includes(item.collection)) return { key: 'outfit', label: '用作服装' };
+  if (item.collection === 'scene') return { key: 'scene', label: '用作场景' };
+  return null;
+}
+
+async function useForWorkbench(item, angle, slotKey) {
+  const value = slotKey === 'pose'
+    ? { id: angle.id, name: item.title, source: 'gallery' }
+    : {
+        collection: item.collection,
+        id: item.id,
+        title: item.title,
+        thumb: angle.thumb || angle.full,
+        full: angle.full || angle.thumb,
+        prompt: promptFor(item, angle),
+      };
+  try {
+    const response = await fetch('/api/state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ [slotKey]: value }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 function copyText(text, button) {
   const done = () => {
     if (!button) return;
@@ -342,12 +374,15 @@ function renderModal() {
     : '';
 
   const actions = $('#modalActions');
-  const buttons = [
+  const buttons = [];
+  const slot = slotForItem(item);
+  if (slot) buttons.push(`<button type="button" class="small primary" data-action="use-workbench">${slot.label}</button>`);
+  buttons.push(
     '<button type="button" class="small" data-action="copy-id">复制 ID</button>',
     '<button type="button" class="small" data-action="copy-fetch">复制下载命令</button>',
     '<button type="button" class="small" data-action="copy-prompt">复制提示词</button>',
     '<button type="button" class="small" data-action="add-recipe">加入配方</button>',
-  ];
+  );
   if (item.collection === 'pose') {
     buttons.push('<button type="button" class="small" data-action="copy-route">复制路线③命令</button>');
   }
@@ -517,7 +552,7 @@ function init() {
 
   $('#revealBtn').addEventListener('click', toggleReveal);
 
-  $('#modal').addEventListener('click', (event) => {
+  $('#modal').addEventListener('click', async (event) => {
     if (event.target.closest('[data-close]')) { closeModal(); return; }
     const chip = event.target.closest('[data-angle]');
     if (chip) {
@@ -529,6 +564,17 @@ function init() {
     if (!action || !state.current) return;
     const item = state.current;
     const angle = item.angles[state.currentAngle] || item.angles[0];
+    if (action.dataset.action === 'use-workbench') {
+      const slot = slotForItem(item);
+      if (!slot) return;
+      const old = action.textContent;
+      action.disabled = true;
+      const ok = await useForWorkbench(item, angle, slot.key);
+      action.disabled = false;
+      action.textContent = ok ? '已写入工作台' : '需要 qpose serve';
+      setTimeout(() => { action.textContent = old; }, 1400);
+      return;
+    }
     if (action.dataset.action === 'copy-id') {
       copyText(item.collection === 'pose' || item.collection === 'depth' ? angle.id : item.id, action);
     }

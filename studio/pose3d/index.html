@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>姿势 3D 查看器 · Qwen 角色参考台</title>
+<title>姿势 3D 工作台 · Qwen 角色参考台</title>
 <style>
   :root {
     --bg: #0a0c11;
@@ -15,17 +15,18 @@
     --accent-dim: rgba(125, 211, 252, .12);
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { height: 100%; }
   body {
     margin: 0;
     display: grid;
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: 300px minmax(0, 1fr) 320px;
     background: var(--bg);
     color: var(--text);
     font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     overflow: hidden;
   }
-  aside {
+  aside.sidebar {
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -131,17 +132,193 @@
     transition: opacity .25s ease;
   }
   #loading.hidden { opacity: 0; pointer-events: none; }
+
+  /* workbench inspector */
+  .inspector {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+  }
+  .inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 16px 14px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .inspector-head h2 {
+    margin: 0;
+    font-size: 14px;
+    letter-spacing: .02em;
+  }
+  .inspector-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .slot { display: flex; flex-direction: column; gap: 7px; }
+  .slot-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .slot-empty { color: var(--muted); font-size: 12px; }
+  .slot-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .slot-card img {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    border-radius: 6px;
+    background: #1a2030;
+  }
+  .slot-card .meta { min-width: 0; }
+  .slot-card .meta strong {
+    display: block;
+    overflow: hidden;
+    color: #cdd6e3;
+    font-size: 12.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .slot-card .meta span {
+    display: block;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pick-link {
+    color: var(--accent);
+    font-size: 11.5px;
+    text-decoration: none;
+  }
+  .pick-link:hover { text-decoration: underline; }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .04);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: rgba(125, 211, 252, .45); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary {
+    border-color: rgba(125, 211, 252, .35);
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .btn.ghost { background: transparent; }
+  #seedInput {
+    width: 100%;
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, .04);
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    outline: none;
+  }
+  #seedInput:focus { border-color: rgba(125, 211, 252, .5); }
+  .pose-image, .result-image {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+  }
+  .pose-image img, .result-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .inspector-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .sync-status {
+    min-height: 17px;
+    color: var(--muted);
+    font-size: 11.5px;
+  }
+  .inspector-toggle {
+    display: none;
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 6;
+  }
+  .inspector-close { display: none; }
+
+  @media (max-width: 1100px) {
+    body { grid-template-columns: 300px minmax(0, 1fr); }
+    .inspector {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 20;
+      width: min(360px, 92vw);
+      transform: translateX(100%);
+      transition: transform .2s ease;
+      box-shadow: -12px 0 30px rgba(0, 0, 0, .35);
+    }
+    .inspector.open { transform: translateX(0); }
+    .inspector-toggle { display: inline-flex; }
+    .inspector-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 18px;
+      cursor: pointer;
+    }
+  }
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: 44vh 1fr; }
-    aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    aside.sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
     .side-head { padding: 12px 12px 8px; }
   }
 </style>
 </head>
 <body>
-  <aside>
+  <aside class="sidebar">
     <div class="side-head">
-      <h1>姿势 3D 查看器</h1>
+      <h1>姿势 3D 工作台</h1>
       <p>VNCCS 姿势库 · 拖动旋转 / 滚轮缩放</p>
       <input id="search" type="search" placeholder="搜索姿势…" autocomplete="off">
     </div>
@@ -153,9 +330,48 @@
       <div id="poseTitle">加载中…</div>
       <div id="status"></div>
     </div>
+    <button id="inspectorToggle" class="btn ghost inspector-toggle" type="button" aria-controls="inspector" aria-expanded="false">选择 / 状态</button>
     <div id="hint">左键旋转 · 滚轮缩放 · 右键平移</div>
     <div id="loading">正在初始化 3D 引擎…</div>
   </main>
+  <aside id="inspector" class="inspector" aria-label="当前选择">
+    <div class="inspector-head">
+      <h2>当前选择</h2>
+      <button id="inspectorClose" class="inspector-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="inspector-body">
+      <section class="slot">
+        <div class="slot-title">姿势</div>
+        <div id="poseSummary" class="slot-empty">未连接状态服务</div>
+        <button id="capturePose" class="btn primary" type="button" disabled>生成姿势参考图</button>
+        <div id="poseImageWrap" class="pose-image" hidden><img id="poseImage" alt="姿势参考图"></div>
+      </section>
+      <section class="slot">
+        <div class="slot-title">角色 <a class="pick-link" href="/reference_library/web/" target="_blank" rel="noreferrer">从参考库选</a></div>
+        <div id="characterSlot" class="slot-empty">未选择</div>
+      </section>
+      <section class="slot">
+        <div class="slot-title">服装 <a class="pick-link" href="/reference_library/web/" target="_blank" rel="noreferrer">从参考库选</a></div>
+        <div id="outfitSlot" class="slot-empty">未选择</div>
+      </section>
+      <section class="slot">
+        <div class="slot-title">场景 <a class="pick-link" href="/reference_library/web/" target="_blank" rel="noreferrer">从参考库选</a></div>
+        <div id="sceneSlot" class="slot-empty">未选择</div>
+      </section>
+      <section class="slot">
+        <div class="slot-title">Seed</div>
+        <input id="seedInput" type="number" min="0" step="1" value="424242" inputmode="numeric">
+      </section>
+      <section class="slot">
+        <div class="slot-title">结果</div>
+        <div id="resultSlot" class="slot-empty">还没有生成</div>
+      </section>
+      <div class="inspector-actions">
+        <button id="copySelection" class="btn ghost" type="button">复制给 agent</button>
+        <span id="syncStatus" class="sync-status"></span>
+      </div>
+    </div>
+  </aside>
   <script type="module" src="app.js"></script>
 </body>
 </html>
