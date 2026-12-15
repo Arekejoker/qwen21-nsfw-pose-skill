@@ -302,13 +302,13 @@ def _parse() -> argparse.Namespace:
 def main() -> int:
     a = _parse()
     cfg = dict(a.__dict__)
-    if a.mode == "edit":
-        if not a.input:
-            print("ERROR: --input required for edit mode", file=sys.stderr)
-            return 2
-        cfg["image_name"] = upload_image(Path(a.input))
-        cfg["source"] = a.input
+    if a.mode == "edit" and not a.input:
+        print("ERROR: --input required for edit mode", file=sys.stderr)
+        return 2
     try:
+        if a.mode == "edit":
+            cfg["image_name"] = upload_image(Path(a.input))
+            cfg["source"] = a.input
         res = run(cfg)
     except (MediaLockError, TimeoutError, RuntimeError, OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

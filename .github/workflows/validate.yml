@@ -20,6 +20,8 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Install validation dependencies
+        run: python -m pip install pyyaml
       - name: Validate package files
         run: python scripts/validate_package.py
 
@@ -35,5 +37,7 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Install validation dependencies
+        run: python -m pip install pyyaml
       - name: Validate package files
         run: python3 scripts/validate_package.py

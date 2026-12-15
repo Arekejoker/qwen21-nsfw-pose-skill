@@ -87,15 +87,15 @@ def main() -> int:
             return 2
 
     name = a.name or f"posetransfer_{Path(a.out).stem}"
-    cfg = dict(
-        mode="edit", name=name, prompt=prompt, negative=a.negative,
-        seed=a.seed, steps=a.steps, cfg=a.cfg, sampler=a.sampler,
-        scheduler=a.scheduler, denoise=1.0, resolution=a.resolution, out=a.out,
-        image_name=upload_image(pose_ref), source=str(pose_ref),   # image 1 = pose source
-        image2_name=upload_image(char), source2=str(char),         # image 2 = character
-        lora=a.lora, lora_strength=a.lora_strength,
-    )
     try:
+        cfg = dict(
+            mode="edit", name=name, prompt=prompt, negative=a.negative,
+            seed=a.seed, steps=a.steps, cfg=a.cfg, sampler=a.sampler,
+            scheduler=a.scheduler, denoise=1.0, resolution=a.resolution, out=a.out,
+            image_name=upload_image(pose_ref), source=str(pose_ref),   # image 1 = pose source
+            image2_name=upload_image(char), source2=str(char),         # image 2 = character
+            lora=a.lora, lora_strength=a.lora_strength,
+        )
         res = run(cfg)
     except (MediaLockError, TimeoutError, RuntimeError, OSError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

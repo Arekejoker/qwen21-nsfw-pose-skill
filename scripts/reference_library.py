@@ -500,12 +500,18 @@ def _discover_assets() -> dict[str, str]:
 
 
 def cmd_sync(args: argparse.Namespace) -> int:
+    import contextlib
+    import io
+
+    json_mode = getattr(args, "json", False)
     targets = [args.collection] if args.collection else list(ASSET_FILES)
     pose_failed = False
     if not args.collection or args.collection in ("pose", "depth"):
         from gallery_poses import cmd_sync  # noqa: PLC0415
 
-        code = cmd_sync(argparse.Namespace(url=None))
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = cmd_sync(argparse.Namespace(url=None, json=json_mode))
         if code:
             if args.collection in ("pose", "depth"):
                 return code
@@ -513,13 +519,17 @@ def cmd_sync(args: argparse.Namespace) -> int:
             print("WARNING: pose catalog sync failed; continuing with the 10 PoseWear catalogs",
                   file=sys.stderr)
         elif args.collection in ("pose", "depth"):
+            sys.stdout.write(buffer.getvalue())
             return 0
+        elif buffer.getvalue() and not json_mode:
+            sys.stdout.write(buffer.getvalue())
     try:
         found = _discover_assets()
     except OSError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     failed = 0
+    synced: list[dict] = []
     for name in targets:
         if name not in ASSET_FILES:
             continue
@@ -546,8 +556,23 @@ def cmd_sync(args: argparse.Namespace) -> int:
         tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
                        encoding="utf-8")
         tmp.replace(path)
-        print(f"synced {name:<10} {len(data):>5} items from {url}")
+        synced.append({"collection": name, "items": len(data), "path": str(path)})
+        if not json_mode:
+            print(f"synced {name:<10} {len(data):>5} items from {url}")
+    if json_mode:
+        print(json.dumps({
+            "collections": synced,
+            "failed": failed,
+            "pose_failed": pose_failed,
+        }, ensure_ascii=False))
     return 1 if failed or pose_failed else 0
+
+
+def _non_negative_int(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return value
 
 
 def _add_filters(parser: argparse.ArgumentParser) -> None:
@@ -559,7 +584,7 @@ def _add_filters(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--angle", help="angle substring (multi-angle collections)")
     parser.add_argument("--group", help="exact group id (pose/depth and multi-angle)")
     parser.add_argument("--id", nargs="+", help="one or more exact item ids")
-    parser.add_argument("--limit", type=int, default=0, help="stop after N matches")
+    parser.add_argument("--limit", type=_non_negative_int, default=0, help="stop after N matches")
 
 
 def _parse() -> argparse.Namespace:
@@ -596,6 +621,7 @@ def _parse() -> argparse.Namespace:
     p_sync = sub.add_parser("sync", help="refresh catalogs from posewear.pages.dev")
     p_sync.add_argument("--collection", choices=sorted(COLLECTIONS),
                         help="only sync one collection (default: all)")
+    p_sync.add_argument("--json", action="store_true", help="print a JSON summary")
     p_sync.set_defaults(func=cmd_sync)
 
     return parser.parse_args()

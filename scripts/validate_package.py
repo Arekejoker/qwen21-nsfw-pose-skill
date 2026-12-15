@@ -8,6 +8,11 @@ import re
 import sys
 from pathlib import Path
 
+try:
+    import yaml
+except ImportError:  # optional locally; CI installs PyYAML
+    yaml = None
+
 ROOT = Path(__file__).resolve().parent.parent
 errors: list[str] = []
 
@@ -188,6 +193,30 @@ else:
     if match:
         check(match.group(1) == qpose.VERSION,
               f"qpose VERSION {qpose.VERSION} does not match CHANGELOG {match.group(1)}")
+
+skill_path = ROOT / "SKILL.md"
+if skill_path.is_file():
+    text = skill_path.read_text(encoding="utf-8")
+    parts = text.split("---", 2)
+    check(len(parts) >= 3, "SKILL.md has no YAML frontmatter")
+    if len(parts) >= 3:
+        if yaml is None:
+            print("SKIP: PyYAML not installed; SKILL.md frontmatter not validated", file=sys.stderr)
+        else:
+            try:
+                front = yaml.safe_load(parts[1])
+            except yaml.YAMLError as exc:
+                errors.append(f"invalid SKILL.md frontmatter: {exc}")
+            else:
+                check(isinstance(front, dict), "SKILL.md frontmatter is not a mapping")
+                if isinstance(front, dict):
+                    check(front.get("name") == "qwen21-nsfw-pose",
+                          "SKILL.md frontmatter name must be qwen21-nsfw-pose")
+                    description = front.get("description")
+                    check(isinstance(description, str) and bool(description.strip()),
+                          "SKILL.md description must be a non-empty string")
+                    check("Triggers" not in front,
+                          "SKILL.md description must be a YAML scalar (Triggers parsed as a key)")
 
 if errors:
     for error in errors:

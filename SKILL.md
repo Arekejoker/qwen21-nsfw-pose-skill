@@ -52,7 +52,9 @@ python3 qpose.py ref collections --json
 python3 qpose.py ref list --collection costume --query 连衣裙 --json
 python3 qpose.py ref fetch --collection scene --id E001 --variant thumb --json
 
-python3 qpose.py card --viewer-base http://127.0.0.1:8787 --json   # 2D side-panel HTML
+python3 qpose.py card --viewer-base https://viewer.example.ts.net --json   # remote side panel
+python3 qpose.py card --json   # local viewer: http://127.0.0.1:8787
+python3 qpose.py generate t2i --name test --prompt "..." --out outputs/test.png --refine --json
 python3 qpose.py generate t2i --name test --prompt "..." --out outputs/test.png --json
 python3 qpose.py generate transfer --char references/src_standing.png \
   --gallery-pose full_sexy_P001_front --out outputs/pose.png --json
@@ -60,7 +62,10 @@ python3 qpose.py generate transfer --char references/src_standing.png \
 
 The CLI delegates to `scripts/`; both interfaces stay valid. `qpose serve`
 (or any static server at the repository root) enables the 3D viewer and the
-12-library picker.
+12-library picker. `qpose card` embeds the 55 thumbnails; its 3D deep link
+follows `--viewer-base` / `QPOSE_VIEWER_BASE`, so a remote side panel needs
+a reachable base and a matching `qpose serve --bind` interface. `serve --json`
+prints its startup envelope, then keeps running.
 
 ## 0. First run — follow the author's case (recommended)
 

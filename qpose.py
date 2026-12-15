@@ -19,6 +19,8 @@ import argparse
 import base64
 import json
 import mimetypes
+import os
+import re
 import sys
 import webbrowser
 from pathlib import Path
@@ -31,7 +33,7 @@ VIEWER_DIR = ROOT / "studio" / "pose3d"
 POSE_CATALOG = VIEWER_DIR / "catalog.json"
 # Package version — same value as the top CHANGELOG entry and the git tag.
 # Bump it in the release commit; scripts/validate_package.py enforces the match.
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 DEFAULT_PORT = 8787
 
 
@@ -142,8 +144,8 @@ CAPABILITIES = {
             "returns": "{id,name,category,bones,prompt,json,preview} or the full pose with --full",
         },
         "pose.view": {
-            "usage": "qpose pose view [<id>] [--port N] [--url-only] [--no-open]",
-            "returns": "3D viewer URL; ?pose=<id> preselects the pose",
+            "usage": "qpose pose view [<id>] [--port N] [--url-only] [--no-open] [--json]",
+            "returns": "3D viewer URL; ?pose=<id> preselects the pose; --json does not open a browser",
         },
         "gallery.stats": {"usage": "qpose gallery stats [--json]"},
         "gallery.list": {
@@ -153,7 +155,7 @@ CAPABILITIES = {
         "gallery.fetch": {
             "usage": "qpose gallery fetch (--id ID... | --all | filters) [--depth] [--dest DIR] [--json]",
         },
-        "gallery.sync": {"usage": "qpose gallery sync [--url URL]"},
+        "gallery.sync": {"usage": "qpose gallery sync [--url URL] [--json]"},
         "ref.collections": {
             "usage": "qpose ref collections [--json]",
             "returns": "12 collections with item/image counts",
@@ -165,13 +167,13 @@ CAPABILITIES = {
         "ref.fetch": {
             "usage": "qpose ref fetch --collection NAME (--id ID... | --all | filters) [--variant original|thumb] [--json]",
         },
-        "ref.sync": {"usage": "qpose ref sync [--collection NAME]"},
+        "ref.sync": {"usage": "qpose ref sync [--collection NAME] [--json]"},
         "generate.t2i": {
-            "usage": "qpose generate t2i --name N --prompt P --out PATH [--lora L] [--seed N] [--json]",
+            "usage": "qpose generate t2i --name N --prompt P --out PATH [--lora L] [--seed N] [--refine] [--json]",
             "route": "①",
         },
         "generate.edit": {
-            "usage": "qpose generate edit --input IMG --name N --prompt P --out PATH [--json]",
+            "usage": "qpose generate edit --input IMG --name N --prompt P --out PATH [--refine] [--json]",
             "route": "②",
         },
         "generate.transfer": {
@@ -179,7 +181,7 @@ CAPABILITIES = {
             "route": "③",
         },
         "serve": {
-            "usage": "qpose serve [--port 8787] [--bind 127.0.0.1]",
+            "usage": "qpose serve [--port 8787] [--bind 127.0.0.1] [--json]",
             "description": "static server for the 3D viewer / picker",
         },
         "card": {
@@ -192,6 +194,7 @@ CAPABILITIES = {
         "COMFYUI_INPUT": "ComfyUI input dir",
         "COMFYUI_OUTPUT": "ComfyUI output dir",
         "POSELAB": "repo root (auto-detected)",
+        "QPOSE_VIEWER_BASE": "default card viewer base (remote side panels need a reachable URL)",
     },
 }
 
@@ -283,17 +286,21 @@ def cmd_pose_view(args) -> int:
     query = f"?pose={quote(args.id)}" if args.id else ""
     url = f"http://127.0.0.1:{port}/studio/pose3d/{query}"
     if args.url_only:
+        if args.json:
+            return emit("pose.view", {"url": url, "server": _server_alive(port)}, True)
         print(url)
         return 0
     if not _server_alive(port):
         return fail(
             "pose.view",
             f"no viewer server on 127.0.0.1:{port}",
-            False,
+            args.json,
             hint=f"run `qpose serve --port {port}` in another terminal, or use --url-only",
         )
-    if not args.no_open:
+    if not args.no_open and not args.json:
         webbrowser.open(url)
+    if args.json:
+        return emit("pose.view", {"url": url, "server": True}, True)
     print(url)
     return 0
 
@@ -338,7 +345,8 @@ def cmd_gallery(args) -> int:
     if args.gallery_cmd == "sync":
         if args.url:
             argv += ["--url", args.url]
-        return delegate("gallery.sync", "gallery_poses.py", argv, args.json)
+        return delegate("gallery.sync", "gallery_poses.py", argv, args.json,
+                        json_passthrough=True)
     return 2
 
 
@@ -388,7 +396,8 @@ def cmd_ref(args) -> int:
     if args.ref_cmd == "sync":
         if args.collection:
             argv += ["--collection", args.collection]
-        return delegate("ref.sync", "reference_library.py", argv, args.json)
+        return delegate("ref.sync", "reference_library.py", argv, args.json,
+                        json_passthrough=True)
     return 2
 
 
@@ -411,7 +420,19 @@ def _add_common_generate(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--resolution", type=int, default=1024)
     parser.add_argument("--lora")
     parser.add_argument("--lora-strength", type=float, default=0.8)
+    parser.add_argument("--refine", action="store_true",
+                        help="add the hires refine pass (lanczos upscale + low-denoise resample)")
+    parser.add_argument("--refine-scale", type=float, default=2.0)
+    parser.add_argument("--refine-denoise", type=float, default=0.35)
+    parser.add_argument("--refine-steps", type=int, default=25)
     parser.add_argument("--json", action="store_true")
+
+
+def _add_refine_flags(argv: list[str], args) -> None:
+    if args.refine:
+        argv += ["--refine", "--refine-scale", str(args.refine_scale),
+                 "--refine-denoise", str(args.refine_denoise),
+                 "--refine-steps", str(args.refine_steps)]
 
 
 def cmd_generate_t2i(args) -> int:
@@ -427,6 +448,7 @@ def cmd_generate_t2i(args) -> int:
     ]
     if args.lora:
         argv += ["--lora", args.lora]
+    _add_refine_flags(argv, args)
     return delegate("generate.t2i", "qwen_pose_test.py", argv, args.json)
 
 
@@ -442,6 +464,7 @@ def cmd_generate_edit(args) -> int:
     ]
     if args.lora:
         argv += ["--lora", args.lora]
+    _add_refine_flags(argv, args)
     return delegate("generate.edit", "qwen_pose_test.py", argv, args.json)
 
 
@@ -596,6 +619,16 @@ def _script_json(value) -> str:
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
+def _render_card(rows: list[dict], viewer_base: str) -> str:
+    replacements = {
+        "DATA": _script_json(rows),
+        "VIEWER": _script_json(viewer_base.rstrip("/")),
+        "COUNT": str(len(rows)),
+    }
+    return re.sub(r"__(DATA|VIEWER|COUNT)__",
+                  lambda match: replacements[match.group(1)], _CARD_TEMPLATE)
+
+
 def _card_items(items: list[dict]) -> list[dict]:
     from urllib.parse import unquote
 
@@ -627,16 +660,19 @@ def cmd_card(args) -> int:
     rows = _card_items(items)
     if not rows:
         return fail("card", "no poses matched", args.json)
-    html = (_CARD_TEMPLATE
-            .replace("__DATA__", _script_json(rows))
-            .replace("__VIEWER__", _script_json(args.viewer_base.rstrip("/")))
-            .replace("__COUNT__", str(len(rows))))
+    html = _render_card(rows, args.viewer_base)
     out = Path(args.out) if args.out else VIEWER_DIR / "card.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html, encoding="utf-8")
     data = {"out": str(out.resolve()), "poses": len(rows), "viewer_base": args.viewer_base}
+    if args.viewer_base.startswith(("http://127.0.0.1", "https://127.0.0.1",
+                                    "http://localhost", "https://localhost",
+                                    "http://[::1]", "https://[::1]")):
+        data["warning"] = "viewer_base is local; remote side panels need a reachable URL"
     if args.json:
         return emit("card", data, True)
+    if "warning" in data:
+        print(f"qpose: warning: {data['warning']}", file=sys.stderr)
     print(out.resolve())
     return 0
 
@@ -652,13 +688,22 @@ def cmd_serve(args) -> int:
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT))
     try:
         with http.server.ThreadingHTTPServer((args.bind, args.port), handler) as httpd:
-            print(f"qpose serve: http://{args.bind}:{args.port}/studio/pose3d/")
-            print(f"             http://{args.bind}:{args.port}/reference_library/web/")
+            port = httpd.server_address[1]
+            urls = [
+                f"http://{args.bind}:{port}/studio/pose3d/",
+                f"http://{args.bind}:{port}/reference_library/web/",
+            ]
+            if args.json:
+                emit("serve", {"bind": args.bind, "port": port, "urls": urls}, True)
+            else:
+                print(f"qpose serve: {urls[0]}")
+                print(f"             {urls[1]}")
+            sys.stdout.flush()
             httpd.serve_forever()
     except KeyboardInterrupt:
         return 0
     except OSError as exc:
-        return fail("serve", f"cannot bind {args.bind}:{args.port}: {exc}", False)
+        return fail("serve", f"cannot bind {args.bind}:{args.port}: {exc}", args.json)
     return 0
 
 
@@ -702,7 +747,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_pose_list = pose_sub.add_parser("list", help="list / search poses")
     p_pose_list.add_argument("--query")
-    p_pose_list.add_argument("--limit", type=int, default=0)
+    p_pose_list.add_argument("--limit", type=_non_negative_int, default=0)
     p_pose_list.add_argument("--json", action="store_true")
     p_pose_list.set_defaults(func=cmd_pose_list)
 
@@ -717,6 +762,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_pose_view.add_argument("--port", type=int, default=DEFAULT_PORT)
     p_pose_view.add_argument("--url-only", action="store_true")
     p_pose_view.add_argument("--no-open", action="store_true")
+    p_pose_view.add_argument("--json", action="store_true")
     p_pose_view.set_defaults(func=cmd_pose_view)
 
     # gallery
@@ -730,7 +776,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_g_list = gallery_sub.add_parser("list")
     for flag in ("family", "category", "angle", "query", "group"):
         p_g_list.add_argument(f"--{flag}")
-    p_g_list.add_argument("--limit", type=int, default=0)
+    p_g_list.add_argument("--limit", type=_non_negative_int, default=0)
     p_g_list.add_argument("--json", action="store_true")
     p_g_list.set_defaults(func=cmd_gallery)
 
@@ -768,7 +814,7 @@ def build_parser() -> argparse.ArgumentParser:
     for flag in ("query", "category", "line", "angle", "group"):
         p_r_list.add_argument(f"--{flag}")
     p_r_list.add_argument("--id", nargs="+")
-    p_r_list.add_argument("--limit", type=int, default=0)
+    p_r_list.add_argument("--limit", type=_non_negative_int, default=0)
     p_r_list.add_argument("--json", action="store_true")
     p_r_list.set_defaults(func=cmd_ref)
 
@@ -827,8 +873,9 @@ def build_parser() -> argparse.ArgumentParser:
     # card
     p_card = sub.add_parser("card", help="self-contained HTML pose card for agent side panels")
     p_card.add_argument("--out", help="output HTML path (default: studio/pose3d/card.html)")
-    p_card.add_argument("--viewer-base", default="http://127.0.0.1:8787",
-                        help="base URL of the running viewer server")
+    p_card.add_argument("--viewer-base",
+                        default=os.environ.get("QPOSE_VIEWER_BASE") or "http://127.0.0.1:8787",
+                        help="base URL of the running viewer server (env: QPOSE_VIEWER_BASE)")
     p_card.add_argument("--query")
     p_card.add_argument("--limit", type=_non_negative_int, default=0)
     p_card.add_argument("--json", action="store_true")
@@ -838,6 +885,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser("serve", help="static server for the 3D viewer / picker")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     p_serve.add_argument("--bind", default="127.0.0.1")
+    p_serve.add_argument("--json", action="store_true")
     p_serve.set_defaults(func=cmd_serve)
 
     return parser

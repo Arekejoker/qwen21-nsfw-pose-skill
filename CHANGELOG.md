@@ -4,6 +4,36 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
+## [1.3.3] — 2026-12-15
+
+### Added
+
+- **`qpose generate t2i|edit --refine`** — the CLI now exposes the optional
+  hires pass (`--refine-scale`, `--refine-denoise`, `--refine-steps`) instead
+  of requiring a direct `qwen_pose_test.py` call.
+- **`QPOSE_VIEWER_BASE`** — default base for `qpose card`; remote side panels
+  can set it instead of passing `--viewer-base`. `card --json` warns when the
+  base is local.
+- **`--json` for the remaining commands** — `pose view` returns `{url, server}`,
+  `serve` prints its startup envelope, and `gallery sync` / `ref sync` return
+  structured summaries.
+
+### Fixed
+
+- `pose list`, `gallery list`, `ref list` now reject negative `--limit`
+  instead of silently dropping items; the underlying scripts use the same
+  validator.
+- `qpose card` renders placeholders in one pass, so pose names containing
+  `__DATA__` / `__VIEWER__` / `__COUNT__` cannot corrupt the HTML.
+- `qwen_pose_test.py` / `run_pose_transfer.py` now catch upload failures and
+  print a clean error instead of a traceback.
+
+### Changed
+
+- `scripts/validate_package.py` parses `SKILL.md` frontmatter (name and
+  non-empty description) and CI installs PyYAML for the check.
+- `qpose version` / `qpose --version` report `1.3.3`.
+
 ## [1.3.2] — 2026-12-08
 
 ### Fixed

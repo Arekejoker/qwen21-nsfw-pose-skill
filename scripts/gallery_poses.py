@@ -390,8 +390,23 @@ def cmd_sync(args: argparse.Namespace) -> int:
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     tmp.replace(CATALOG_PATH)
     groups = {_group_id(item) for item in data}
-    print(f"synced {len(data)} entries ({len(groups)} pose groups) from {used} -> {CATALOG_PATH}")
+    if getattr(args, "json", False):
+        print(json.dumps({
+            "entries": len(data),
+            "groups": len(groups),
+            "source": used,
+            "path": str(CATALOG_PATH),
+        }, ensure_ascii=False))
+    else:
+        print(f"synced {len(data)} entries ({len(groups)} pose groups) from {used} -> {CATALOG_PATH}")
     return 0
+
+
+def _non_negative_int(text: str) -> int:
+    value = int(text)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be 0 or greater")
+    return value
 
 
 def _add_filters(parser: argparse.ArgumentParser) -> None:
@@ -400,7 +415,7 @@ def _add_filters(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--angle", help=f"camera angle: one of {', '.join(ANGLES)} (or front/side/diag/high/low)")
     parser.add_argument("--query", help="free-text search over 姿势名称/分类/体系/检索")
     parser.add_argument("--group", help="exact pose group id, e.g. full_sexy_P001")
-    parser.add_argument("--limit", type=int, default=0, help="stop after N matches")
+    parser.add_argument("--limit", type=_non_negative_int, default=0, help="stop after N matches")
 
 
 def _parse() -> argparse.Namespace:
@@ -431,6 +446,7 @@ def _parse() -> argparse.Namespace:
 
     p_sync = sub.add_parser("sync", help="refresh catalog.json from the upstream gallery repo")
     p_sync.add_argument("--url", help="catalog JSON URL override")
+    p_sync.add_argument("--json", action="store_true", help="print a JSON summary")
     p_sync.set_defaults(func=cmd_sync)
 
     return parser.parse_args()
