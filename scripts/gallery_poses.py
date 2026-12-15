@@ -390,15 +390,7 @@ def cmd_sync(args: argparse.Namespace) -> int:
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     tmp.replace(CATALOG_PATH)
     groups = {_group_id(item) for item in data}
-    if getattr(args, "json", False):
-        print(json.dumps({
-            "entries": len(data),
-            "groups": len(groups),
-            "source": used,
-            "path": str(CATALOG_PATH),
-        }, ensure_ascii=False))
-    else:
-        print(f"synced {len(data)} entries ({len(groups)} pose groups) from {used} -> {CATALOG_PATH}")
+    print(f"synced {len(data)} entries ({len(groups)} pose groups) from {used} -> {CATALOG_PATH}")
     return 0
 
 
@@ -446,7 +438,6 @@ def _parse() -> argparse.Namespace:
 
     p_sync = sub.add_parser("sync", help="refresh catalog.json from the upstream gallery repo")
     p_sync.add_argument("--url", help="catalog JSON URL override")
-    p_sync.add_argument("--json", action="store_true", help="print a JSON summary")
     p_sync.set_defaults(func=cmd_sync)
 
     return parser.parse_args()

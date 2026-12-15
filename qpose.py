@@ -4,7 +4,8 @@
 Design goals
 ------------
 * One stable entry point for any agent (Claude Code, Codex, Cursor, OpenClaw, ...).
-* Every command supports ``--json`` and returns the same envelope:
+* All commands except ``serve``, ``gallery sync`` and ``ref sync`` support
+  ``--json`` and return the same envelope:
       {"ok": true,  "command": "pose.list", "data": ...}
       {"ok": false, "command": "pose.list", "error": {"message": "...", "hint": "..."}}
 * Exit code 0 on success, 1 on runtime error, 2 on usage error.
@@ -33,7 +34,7 @@ VIEWER_DIR = ROOT / "studio" / "pose3d"
 POSE_CATALOG = VIEWER_DIR / "catalog.json"
 # Package version — same value as the top CHANGELOG entry and the git tag.
 # Bump it in the release commit; scripts/validate_package.py enforces the match.
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 DEFAULT_PORT = 8787
 
 
@@ -126,7 +127,7 @@ CAPABILITIES = {
             "error": {"message": "<what failed>", "hint": "<optional next step>"},
         },
         "exit_codes": {"0": "success", "1": "runtime error", "2": "usage error"},
-        "json_flag": "add --json to any command",
+        "json_flag": "add --json to all commands except serve, gallery sync, ref sync",
     },
     "commands": {
         "version": {"usage": "qpose version [--json]"},
@@ -155,7 +156,7 @@ CAPABILITIES = {
         "gallery.fetch": {
             "usage": "qpose gallery fetch (--id ID... | --all | filters) [--depth] [--dest DIR] [--json]",
         },
-        "gallery.sync": {"usage": "qpose gallery sync [--url URL] [--json]"},
+        "gallery.sync": {"usage": "qpose gallery sync [--url URL]"},
         "ref.collections": {
             "usage": "qpose ref collections [--json]",
             "returns": "12 collections with item/image counts",
@@ -167,7 +168,7 @@ CAPABILITIES = {
         "ref.fetch": {
             "usage": "qpose ref fetch --collection NAME (--id ID... | --all | filters) [--variant original|thumb] [--json]",
         },
-        "ref.sync": {"usage": "qpose ref sync [--collection NAME] [--json]"},
+        "ref.sync": {"usage": "qpose ref sync [--collection NAME]"},
         "generate.t2i": {
             "usage": "qpose generate t2i --name N --prompt P --out PATH [--lora L] [--seed N] [--refine] [--json]",
             "route": "①",
@@ -181,7 +182,7 @@ CAPABILITIES = {
             "route": "③",
         },
         "serve": {
-            "usage": "qpose serve [--port 8787] [--bind 127.0.0.1] [--json]",
+            "usage": "qpose serve [--port 8787] [--bind 127.0.0.1]",
             "description": "static server for the 3D viewer / picker",
         },
         "card": {
@@ -345,8 +346,8 @@ def cmd_gallery(args) -> int:
     if args.gallery_cmd == "sync":
         if args.url:
             argv += ["--url", args.url]
-        return delegate("gallery.sync", "gallery_poses.py", argv, args.json,
-                        json_passthrough=True)
+        return delegate("gallery.sync", "gallery_poses.py", argv,
+                        getattr(args, "json", False))
     return 2
 
 
@@ -396,8 +397,8 @@ def cmd_ref(args) -> int:
     if args.ref_cmd == "sync":
         if args.collection:
             argv += ["--collection", args.collection]
-        return delegate("ref.sync", "reference_library.py", argv, args.json,
-                        json_passthrough=True)
+        return delegate("ref.sync", "reference_library.py", argv,
+                        getattr(args, "json", False))
     return 2
 
 
@@ -689,21 +690,13 @@ def cmd_serve(args) -> int:
     try:
         with http.server.ThreadingHTTPServer((args.bind, args.port), handler) as httpd:
             port = httpd.server_address[1]
-            urls = [
-                f"http://{args.bind}:{port}/studio/pose3d/",
-                f"http://{args.bind}:{port}/reference_library/web/",
-            ]
-            if args.json:
-                emit("serve", {"bind": args.bind, "port": port, "urls": urls}, True)
-            else:
-                print(f"qpose serve: {urls[0]}")
-                print(f"             {urls[1]}")
-            sys.stdout.flush()
+            print(f"qpose serve: http://{args.bind}:{port}/studio/pose3d/", flush=True)
+            print(f"             http://{args.bind}:{port}/reference_library/web/", flush=True)
             httpd.serve_forever()
     except KeyboardInterrupt:
         return 0
     except OSError as exc:
-        return fail("serve", f"cannot bind {args.bind}:{args.port}: {exc}", args.json)
+        return fail("serve", f"cannot bind {args.bind}:{args.port}: {exc}", False)
     return 0
 
 
@@ -722,7 +715,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="qpose",
         description="Agent-first CLI for the Qwen pose / reference / generation framework.",
-        epilog="Every command supports --json. See `qpose capabilities --json`.",
+        epilog="All commands except serve, gallery sync and ref sync support --json. See `qpose capabilities --json`.",
     )
     parser.add_argument("--version", action="version", version=f"qpose {VERSION}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -794,7 +787,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_g_sync = gallery_sub.add_parser("sync")
     p_g_sync.add_argument("--url")
-    p_g_sync.add_argument("--json", action="store_true")
     p_g_sync.set_defaults(func=cmd_gallery)
 
     # ref
@@ -834,7 +826,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_r_sync = ref_sub.add_parser("sync")
     p_r_sync.add_argument("--collection")
-    p_r_sync.add_argument("--json", action="store_true")
     p_r_sync.set_defaults(func=cmd_ref)
 
     # generate
@@ -885,7 +876,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve = sub.add_parser("serve", help="static server for the 3D viewer / picker")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     p_serve.add_argument("--bind", default="127.0.0.1")
-    p_serve.add_argument("--json", action="store_true")
     p_serve.set_defaults(func=cmd_serve)
 
     return parser

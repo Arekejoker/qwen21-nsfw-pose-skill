@@ -30,7 +30,8 @@ author case are all inside.
 ## CLI — stable entry point (`qpose`)
 
 Prefer the unified CLI over calling individual scripts: it is the stable,
-agent-friendly contract. Every `qpose` command supports `--json` and returns
+agent-friendly contract. All `qpose` commands except `serve`, `gallery sync`
+and `ref sync` support `--json` and return
 `{"ok": true, "command": "...", "data": ...}`; errors return
 `{"ok": false, "command": "...", "error": {"message": "..."}}`. The scripts
 under `scripts/` keep their own interfaces; call them directly only when you
@@ -64,8 +65,7 @@ The CLI delegates to `scripts/`; both interfaces stay valid. `qpose serve`
 (or any static server at the repository root) enables the 3D viewer and the
 12-library picker. `qpose card` embeds the 55 thumbnails; its 3D deep link
 follows `--viewer-base` / `QPOSE_VIEWER_BASE`, so a remote side panel needs
-a reachable base and a matching `qpose serve --bind` interface. `serve --json`
-prints its startup envelope, then keeps running.
+a reachable base and a matching `qpose serve --bind` interface.
 
 ## 0. First run — follow the author's case (recommended)
 

@@ -4,6 +4,22 @@ Notable changes to this package. Format follows [Keep a Changelog](https://keepa
 versions are git tags. The package ships as a skill, not a library, so versions mark
 documented, reproducible states of the scripts + docs rather than an API contract.
 
+## [1.3.4] — 2026-12-15
+
+### Removed
+
+- `qpose serve --json` — a long-running static server does not need a JSON
+  envelope; it prints its plain URLs again.
+- `qpose gallery sync --json` / `qpose ref sync --json` — the structured
+  summaries and nested stdout capture cost more than they were worth; sync
+  stays a maintenance command with plain output.
+- The blanket “every command supports `--json`” claim; the contract now
+  explicitly excludes `serve`, `gallery sync`, and `ref sync`.
+
+### Changed
+
+- `qpose version` / `qpose --version` report `1.3.4`.
+
 ## [1.3.3] — 2026-12-15
 
 ### Added
